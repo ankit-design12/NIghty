@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light only;
+  --remy-porcelain: #f9f7f3;
+  --remy-white: #ffffff;
+  --remy-ink: #252421;
+  --remy-ink-soft: #57534e;
+  --remy-terracotta: #b66d59;
+  --remy-rose: #e7d0ca;
+  --remy-olive: #747c61;
+}
+
+@theme inline {
+  --color-porcelain: var(--remy-porcelain);
+  --color-white: var(--remy-white);
+  --color-ink: var(--remy-ink);
+  --color-terracotta: var(--remy-terracotta);
+  --color-rose: var(--remy-rose);
+  --color-olive: var(--remy-olive);
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #f9f7f3;
+  color: #252421;
+}
+
+body {
+  background-color: #f9f7f3;
+  color: #252421;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(1rem, 1.05vw, 1.125rem);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-serif {
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  font-weight: 400;
+}
+
+/* Responsive Typographic Scale */
+.remy-hero-title {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(3.35rem, 6.5vw, 6rem); /* 54px -> 96px */
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+}
+
+.remy-section-title {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(2.25rem, 4.2vw, 4rem); /* 36px -> 64px */
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+}
+
+.remy-collection-title {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(1.85rem, 2.8vw, 2.625rem); /* 30px -> 42px */
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+
+.remy-product-title {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(1.1875rem, 1.4vw, 1.3125rem); /* 19px -> 21px */
+  line-height: 1.25;
+}
+
+::selection {
+  background-color: #e7d0ca;
+  color: #252421;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
