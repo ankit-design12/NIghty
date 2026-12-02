@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Check, Heart, Plus } from "lucide-react";
 import type { Product } from "@/types";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, getDiscountPercent } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { MediaPlaceholder } from "@/components/MediaPlaceholder";
@@ -59,6 +59,10 @@ export function ProductCard({ product }: ProductCardProps) {
     product.price !== null &&
     product.discountedPrice !== null &&
     product.discountedPrice < product.price;
+  const discountPercent = getDiscountPercent(
+    product.price,
+    product.discountedPrice
+  );
 
   return (
     <article className="group flex flex-col bg-[#FFFFFF] transition-transform duration-300">
@@ -183,15 +187,20 @@ export function ProductCard({ product }: ProductCardProps) {
         </Link>
 
         <div className="flex items-baseline justify-between gap-2 pt-0.5">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
             {hasDiscount ? (
               <>
-                <span className="text-[15px] font-medium text-[#252421]">
+                <span className="text-[15px] font-semibold text-[#252421]">
                   {formatPrice(product.discountedPrice)}
                 </span>
                 <span className="text-xs text-[#57534E] line-through">
                   {formatPrice(product.price)}
                 </span>
+                {discountPercent !== null && (
+                  <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#B66D59]">
+                    {discountPercent}% off
+                  </span>
+                )}
               </>
             ) : (
               <span className="text-[15px] font-medium text-[#252421]">

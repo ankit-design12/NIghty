@@ -14,6 +14,7 @@ import type {
   UserSummary,
 } from "@/types";
 import { hashPassword } from "@/lib/auth";
+import { LAUNCH_CATALOGUE_PRODUCTS } from "@/lib/catalog-seed";
 import { getDriver, type DbRow } from "@/lib/db-driver";
 
 declare global {
@@ -178,168 +179,67 @@ async function initSchemaAndSeed(): Promise<void> {
     }
   }
 
-  // Seed Placeholder Products if empty
-  const prodCountRow = await driver.queryOne<{ count: number | string }>(
-    "SELECT COUNT(*) as count FROM products"
+  // Sync real Rayon & Jacquard Cotton launch catalogue once (preserves later Admin deletions/edits)
+  const v3Seeded = await driver.queryOne<{ value: string }>(
+    "SELECT value FROM site_settings WHERE key = 'catalog_v3_seeded'"
   );
-  if (Number(prodCountRow?.count ?? 0) === 0) {
-    const defaultSizes = JSON.stringify(["XS", "S", "M", "L", "XL", "XXL"]);
-    const defaultColours = JSON.stringify([
-      { name: "Warm Ivory (Placeholder)", hex: "#F9F7F3" },
-      { name: "Dusty Rose (Placeholder)", hex: "#E7D0CA" },
-      { name: "Muted Sage (Placeholder)", hex: "#747C61" },
-    ]);
-
-    const placeholderCatalogue = [
-      {
-        id: "prod-ctn-01",
-        sku: "REMY-CTN-01",
-        slug: "cotton-nighty-placeholder-01",
-        name: "Cotton Nighty — Placeholder 01",
-        categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated with photos)",
-        isFeatured: 1,
-        isBestseller: 1,
-      },
-      {
-        id: "prod-ctn-02",
-        sku: "REMY-CTN-02",
-        slug: "cotton-nighty-placeholder-02",
-        name: "Cotton Nighty — Placeholder 02",
-        categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 1,
-      },
-      {
-        id: "prod-ctn-03",
-        sku: "REMY-CTN-03",
-        slug: "cotton-nighty-placeholder-03",
-        name: "Cotton Nighty — Placeholder 03",
-        categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-lin-01",
-        sku: "REMY-LIN-01",
-        slug: "linen-nighty-placeholder-01",
-        name: "Linen Nighty — Placeholder 01",
-        categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated with photos)",
-        isFeatured: 1,
-        isBestseller: 1,
-      },
-      {
-        id: "prod-lin-02",
-        sku: "REMY-LIN-02",
-        slug: "linen-nighty-placeholder-02",
-        name: "Linen Nighty — Placeholder 02",
-        categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-lin-03",
-        sku: "REMY-LIN-03",
-        slug: "linen-nighty-placeholder-03",
-        name: "Linen Nighty — Placeholder 03",
-        categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-ray-01",
-        sku: "REMY-RAY-01",
-        slug: "rayon-nighty-placeholder-01",
-        name: "Rayon Nighty — Placeholder 01",
-        categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated with photos)",
-        isFeatured: 1,
-        isBestseller: 1,
-      },
-      {
-        id: "prod-ray-02",
-        sku: "REMY-RAY-02",
-        slug: "rayon-nighty-placeholder-02",
-        name: "Rayon Nighty — Placeholder 02",
-        categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-ray-03",
-        sku: "REMY-RAY-03",
-        slug: "rayon-nighty-placeholder-03",
-        name: "Rayon Nighty — Placeholder 03",
-        categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-kft-01",
-        sku: "REMY-KFT-01",
-        slug: "kaftan-placeholder-01",
-        name: "Kaftan — Placeholder 01",
-        categoryId: "cat-kaftans",
-        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
-        isFeatured: 1,
-        isBestseller: 1,
-      },
-      {
-        id: "prod-kft-02",
-        sku: "REMY-KFT-02",
-        slug: "kaftan-placeholder-02",
-        name: "Kaftan — Placeholder 02",
-        categoryId: "cat-kaftans",
-        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
-      {
-        id: "prod-kft-03",
-        sku: "REMY-KFT-03",
-        slug: "kaftan-placeholder-03",
-        name: "Kaftan — Placeholder 03",
-        categoryId: "cat-kaftans",
-        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
-        isFeatured: 0,
-        isBestseller: 0,
-      },
+  if (!v3Seeded) {
+    const untouchedPlaceholderIds = [
+      "prod-ctn-01",
+      "prod-ctn-02",
+      "prod-ctn-03",
+      "prod-ray-01",
+      "prod-ray-02",
+      "prod-ray-03",
+      "prod-ryn-01",
+      "prod-ryn-02",
+      "prod-ryn-03",
     ];
+    for (const phId of untouchedPlaceholderIds) {
+      await driver.execute(
+        "DELETE FROM products WHERE id = ? AND is_placeholder = 1 AND images_json = '[]'",
+        [phId]
+      );
+    }
 
-    for (const p of placeholderCatalogue) {
+    for (const p of LAUNCH_CATALOGUE_PRODUCTS) {
       await driver.execute(
         `INSERT INTO products (
           id, sku, slug, name, description, category_id, fabric, washing_instructions,
           price, discounted_price, sizes_json, colours_json, images_json, stock,
           status, is_featured, is_bestseller, is_placeholder, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 10, 'ACTIVE', ?, ?, 1, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
         [
           p.id,
           p.sku,
           p.slug,
           p.name,
-          "Neutral product slot ready for final garment photography, description, and pricing in Admin.",
+          p.description,
           p.categoryId,
           p.fabric,
-          "Gentle cold wash recommended. Garment-specific care details will be updated with photography.",
-          defaultSizes,
-          defaultColours,
-          JSON.stringify([]),
+          p.washingInstructions,
+          p.price,
+          p.discountedPrice,
+          JSON.stringify(p.sizes),
+          JSON.stringify(p.colours),
+          JSON.stringify(p.images),
+          p.stock,
           p.isFeatured,
           p.isBestseller,
+          p.isPlaceholder,
           now,
           now,
         ]
       );
     }
+
+    await driver.execute(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES ('catalog_v3_seeded', '1', ?)
+       ON CONFLICT (key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+      [now]
+    );
   }
 
   // Secure Admin Seeding / Rotation from Environment Variables

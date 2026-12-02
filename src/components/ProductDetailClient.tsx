@@ -17,7 +17,11 @@ import {
   X,
 } from "lucide-react";
 import type { Product } from "@/types";
-import { buildWhatsAppUrl, formatPrice } from "@/lib/format";
+import {
+  buildWhatsAppUrl,
+  formatPrice,
+  getDiscountPercent,
+} from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { MediaPlaceholder } from "@/components/MediaPlaceholder";
@@ -101,6 +105,25 @@ export function ProductDetailClient({
     product.price !== null &&
     product.discountedPrice !== null &&
     product.discountedPrice < product.price;
+  const discountPercent = getDiscountPercent(
+    product.price,
+    product.discountedPrice
+  );
+
+  const handleSelectColour = (colourName: string, idx: number) => {
+    setSelectedColour(colourName);
+    if (product.images.length > 1) {
+      const normalized = colourName.toLowerCase();
+      const matchedIdx = product.images.findIndex((img) =>
+        `${img.label} ${img.alt}`.toLowerCase().includes(normalized)
+      );
+      if (matchedIdx >= 0) {
+        setActiveIndex(matchedIdx);
+      } else if (idx < product.images.length) {
+        setActiveIndex(idx);
+      }
+    }
+  };
 
   const handleAddToCart = (redirectToCheckout = false) => {
     if (product.stock <= 0) return;
@@ -266,7 +289,7 @@ export function ProductDetailClient({
               </button>
             </div>
 
-            <div className="mt-4 flex items-baseline gap-3">
+            <div className="mt-4 flex flex-wrap items-baseline gap-3">
               {hasDiscount ? (
                 <>
                   <span className="text-2xl sm:text-3xl font-medium text-[#252421]">
@@ -275,6 +298,11 @@ export function ProductDetailClient({
                   <span className="text-base text-[#57534E] line-through">
                     {formatPrice(product.price)}
                   </span>
+                  {discountPercent !== null && (
+                    <span className="text-xs uppercase tracking-[0.12em] bg-[#B66D59]/12 text-[#B66D59] px-2.5 py-1 font-semibold">
+                      {discountPercent}% OFF
+                    </span>
+                  )}
                 </>
               ) : (
                 <span className="text-2xl font-medium text-[#252421]">
@@ -339,11 +367,11 @@ export function ProductDetailClient({
                 <strong className="text-[#252421]">{selectedColour}</strong>
               </span>
               <div className="flex flex-wrap gap-3">
-                {product.colours.map((col) => (
+                {product.colours.map((col, idx) => (
                   <button
                     key={col.name}
                     type="button"
-                    onClick={() => setSelectedColour(col.name)}
+                    onClick={() => handleSelectColour(col.name, idx)}
                     title={col.name}
                     className={`flex items-center gap-2 border px-3.5 py-2 text-sm transition-colors ${
                       selectedColour === col.name

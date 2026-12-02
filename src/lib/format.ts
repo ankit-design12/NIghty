@@ -9,6 +9,23 @@ export function formatPrice(price: number | null | undefined): string {
   }).format(price);
 }
 
+export function getDiscountPercent(
+  price: number | null | undefined,
+  discountedPrice: number | null | undefined
+): number | null {
+  if (
+    price === null ||
+    price === undefined ||
+    discountedPrice === null ||
+    discountedPrice === undefined ||
+    price <= 0 ||
+    discountedPrice >= price
+  ) {
+    return null;
+  }
+  return Math.round(((price - discountedPrice) / price) * 100);
+}
+
 export function slugify(text: string): string {
   return text
     .toLowerCase()

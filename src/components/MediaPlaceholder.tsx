@@ -55,14 +55,14 @@ export function MediaPlaceholder({
   if (imageUrl) {
     return (
       <div
-        className={`relative w-full overflow-hidden bg-[#F4EFE8] ${aspectClass}`}
+        className={`relative w-full overflow-hidden bg-[#FFFFFF] ${aspectClass}`}
       >
         <img
           src={imageUrl}
           alt={alt}
           loading="lazy"
           className={`h-full w-full transition-transform duration-700 ease-out ${hoverZoom ? "group-hover:scale-[1.03]" : ""
-            } ${fit === "cover" ? "object-cover" : "object-contain p-2"}`}
+            } ${fit === "cover" ? "object-cover object-top" : "object-contain p-1"}`}
         />
       </div>
     );
