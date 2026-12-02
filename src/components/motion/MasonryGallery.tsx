@@ -29,7 +29,7 @@ export function MasonryGallery({ tiles }: { tiles: MasonryTile[] }) {
             placeholderNote={tile.note}
             theme={tile.theme || "cotton"}
             aspectClass={tile.aspectClass || "aspect-[3/4]"}
-            fit="cover"
+            fit="contain"
           />
         </div>
       ))}

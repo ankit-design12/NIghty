@@ -3,7 +3,7 @@ import { getSiteSettings } from "@/lib/db";
 import { Navbar } from "@/components/Navbar";
 import { CartDrawer } from "@/components/CartDrawer";
 import { Footer } from "@/components/Footer";
-import { WhatsAppFloat } from "@/components/WhatsAppFloat";
+import { FloatingContactButtons } from "@/components/FloatingContactButtons";
 
 export async function StorefrontShell({
   children,
@@ -17,7 +17,10 @@ export async function StorefrontShell({
       <CartDrawer />
       <main className="flex-1">{children}</main>
       <Footer settings={settings} />
-      <WhatsAppFloat whatsappNumber={settings.whatsappNumber} />
+      <FloatingContactButtons
+        whatsappNumber={settings.whatsappNumber}
+        instagramUrl={settings.instagramUrl}
+      />
     </div>
   );
 }

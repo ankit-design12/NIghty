@@ -102,29 +102,32 @@ export function SizeGuideModal({
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-[#252421]/12">
+        <div className="overflow-x-auto border border-[#252421]/20">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-[#F9F7F3] border-b border-[#252421]/12 text-[11px] uppercase tracking-[0.12em] text-[#57534E]">
+            <thead className="bg-[#EAE3D8] border-b border-[#252421]/20 text-[11px] uppercase tracking-[0.12em] font-semibold text-[#252421]">
               <tr>
-                <th className="py-3 px-3.5">Size</th>
-                <th className="py-3 px-3.5">IN / UK</th>
-                <th className="py-3 px-3.5">Bust</th>
-                <th className="py-3 px-3.5">Waist</th>
-                <th className="py-3 px-3.5">Hip</th>
-                <th className="py-3 px-3.5">Length</th>
+                <th className="py-3.5 px-4">Size</th>
+                <th className="py-3.5 px-4">IN / UK</th>
+                <th className="py-3.5 px-4">Bust</th>
+                <th className="py-3.5 px-4">Waist</th>
+                <th className="py-3.5 px-4">Hip</th>
+                <th className="py-3.5 px-4">Length</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#252421]/10">
-              {rows.map((r) => (
-                <tr key={r.size} className="hover:bg-[#F9F7F3]/70">
-                  <td className="py-3 px-3.5 font-medium text-[#252421]">
+            <tbody className="divide-y divide-[#252421]/12">
+              {rows.map((r, i) => (
+                <tr
+                  key={r.size}
+                  className={`${i % 2 === 1 ? "bg-[#F9F7F3]" : "bg-[#FFFFFF]"} hover:bg-[#EFE0DA]/45 transition-colors`}
+                >
+                  <td className="py-3 px-4 font-semibold text-[#252421]">
                     {r.size}
                   </td>
-                  <td className="py-3 px-3.5 text-[#57534E]">{r.uk}</td>
-                  <td className="py-3 px-3.5 text-[#252421]">{r.bust}</td>
-                  <td className="py-3 px-3.5 text-[#252421]">{r.waist}</td>
-                  <td className="py-3 px-3.5 text-[#252421]">{r.hip}</td>
-                  <td className="py-3 px-3.5 text-[#57534E]">{r.length}</td>
+                  <td className="py-3 px-4 text-[#252421]/80">{r.uk}</td>
+                  <td className="py-3 px-4 text-[#252421]">{r.bust}</td>
+                  <td className="py-3 px-4 text-[#252421]">{r.waist}</td>
+                  <td className="py-3 px-4 text-[#252421]">{r.hip}</td>
+                  <td className="py-3 px-4 text-[#252421]/80">{r.length}</td>
                 </tr>
               ))}
             </tbody>

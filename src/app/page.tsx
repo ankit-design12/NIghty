@@ -131,7 +131,7 @@ export default async function HomePage() {
                 <ScrollReveal>
                   <Link
                     href={`/collections/${getCollectionRouteSlug(cottonCat.slug)}`}
-                    className="group block"
+                    className="group block bg-[#F9F7F3] border border-[#252421]/15 hover:border-[#252421] p-5 sm:p-6 transition-colors"
                   >
                     <MediaPlaceholder
                       imageUrl={cottonCat.imageUrl}
@@ -143,16 +143,18 @@ export default async function HomePage() {
                       aspectClass="aspect-[16/11]"
                       fit="contain"
                     />
-                    <div className="pt-5 flex items-baseline justify-between gap-4">
+                    <div className="pt-5 flex items-center justify-between gap-4">
                       <div>
                         <h3 className="remy-collection-title text-[#252421] group-hover:text-[#B66D59] transition-colors">
                           {cottonCat.name}
                         </h3>
-                        <p className="mt-1.5 text-sm sm:text-base text-[#57534E] max-w-md">
+                        <p className="mt-1.5 text-sm sm:text-base text-[#252421]/80 max-w-md">
                           {cottonCat.description}
                         </p>
                       </div>
-                      <ArrowRight className="h-5 w-5 text-[#252421] group-hover:translate-x-1 transition-transform shrink-0" />
+                      <span className="h-11 w-11 rounded-full border border-[#252421]/25 bg-[#FFFFFF] text-[#252421] flex items-center justify-center shrink-0 group-hover:bg-[#252421] group-hover:text-[#FFFFFF] group-hover:border-[#252421] transition-colors">
+                        <ArrowRight className="h-5 w-5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
                     </div>
                   </Link>
                 </ScrollReveal>
@@ -165,7 +167,7 @@ export default async function HomePage() {
                 <ScrollReveal delayMs={80}>
                   <Link
                     href={`/collections/${getCollectionRouteSlug(linenCat.slug)}`}
-                    className="group block"
+                    className="group block bg-[#EAECE4] border border-[#747C61]/40 hover:border-[#252421] p-5 sm:p-6 transition-colors"
                   >
                     <MediaPlaceholder
                       imageUrl={linenCat.imageUrl}
@@ -177,29 +179,31 @@ export default async function HomePage() {
                       aspectClass="aspect-[4/5]"
                       fit="contain"
                     />
-                    <div className="pt-5 flex items-baseline justify-between gap-4">
+                    <div className="pt-5 flex items-center justify-between gap-4">
                       <div>
-                        <h3 className="remy-collection-title text-[#252421] group-hover:text-[#747C61] transition-colors">
+                        <h3 className="remy-collection-title text-[#252421] group-hover:text-[#B66D59] transition-colors">
                           {linenCat.name}
                         </h3>
-                        <p className="mt-1.5 text-sm sm:text-base text-[#57534E]">
+                        <p className="mt-1.5 text-sm sm:text-base text-[#252421]/80">
                           {linenCat.description}
                         </p>
                       </div>
-                      <ArrowRight className="h-5 w-5 text-[#252421] group-hover:translate-x-1 transition-transform shrink-0" />
+                      <span className="h-11 w-11 rounded-full border border-[#252421]/25 bg-[#FFFFFF] text-[#252421] flex items-center justify-center shrink-0 group-hover:bg-[#252421] group-hover:text-[#FFFFFF] group-hover:border-[#252421] transition-colors">
+                        <ArrowRight className="h-5 w-5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
                     </div>
                   </Link>
                 </ScrollReveal>
               </div>
             )}
 
-            {/* 03 RAYON — Soft Rose Editorial Block */}
+            {/* 03 RAYON — Solid Soft Rose Editorial Block */}
             {rayonCat && (
               <div className="md:col-span-5">
                 <ScrollReveal>
                   <Link
                     href={`/collections/${getCollectionRouteSlug(rayonCat.slug)}`}
-                    className="group block bg-[#E7D0CA]/30 p-5 sm:p-7"
+                    className="group block bg-[#F3E2DE] border border-[#B66D59]/35 hover:border-[#252421] p-5 sm:p-7 transition-colors"
                   >
                     <MediaPlaceholder
                       imageUrl={rayonCat.imageUrl}
@@ -211,16 +215,18 @@ export default async function HomePage() {
                       aspectClass="aspect-[4/3.6]"
                       fit="contain"
                     />
-                    <div className="pt-5 flex items-baseline justify-between gap-4">
+                    <div className="pt-5 flex items-center justify-between gap-4">
                       <div>
                         <h3 className="remy-collection-title text-[#252421] group-hover:text-[#B66D59] transition-colors">
                           {rayonCat.name}
                         </h3>
-                        <p className="mt-1.5 text-sm sm:text-base text-[#252421]/75">
+                        <p className="mt-1.5 text-sm sm:text-base text-[#252421]/80">
                           {rayonCat.description}
                         </p>
                       </div>
-                      <ArrowRight className="h-5 w-5 text-[#252421] group-hover:translate-x-1 transition-transform shrink-0" />
+                      <span className="h-11 w-11 rounded-full border border-[#252421]/25 bg-[#FFFFFF] text-[#252421] flex items-center justify-center shrink-0 group-hover:bg-[#252421] group-hover:text-[#FFFFFF] group-hover:border-[#252421] transition-colors">
+                        <ArrowRight className="h-5 w-5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
                     </div>
                   </Link>
                 </ScrollReveal>
@@ -233,21 +239,21 @@ export default async function HomePage() {
                 <ScrollReveal delayMs={80}>
                   <Link
                     href={`/collections/${getCollectionRouteSlug(kaftanCat.slug)}`}
-                    className="group grid grid-cols-1 sm:grid-cols-12 bg-[#F9F7F3] border border-[#252421]/10 overflow-hidden items-center"
+                    className="group grid grid-cols-1 sm:grid-cols-12 bg-[#EFE8DF] border border-[#252421]/18 hover:border-[#252421] overflow-hidden items-center transition-colors"
                   >
                     <div className="sm:col-span-6 p-7 sm:p-9 space-y-4">
-                      <span className="text-xs uppercase tracking-[0.16em] font-medium text-[#747C61]">
+                      <span className="text-xs uppercase tracking-[0.16em] font-semibold text-[#747C61]">
                         04 &middot; Signature Silhouette
                       </span>
                       <h3 className="remy-collection-title text-[#252421]">
                         {kaftanCat.name}
                       </h3>
-                      <p className="text-sm sm:text-base text-[#57534E] leading-relaxed">
+                      <p className="text-sm sm:text-base text-[#252421]/80 leading-relaxed">
                         {kaftanCat.description}
                       </p>
-                      <span className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.16em] font-medium text-[#252421] border-b border-[#252421] pb-1 group-hover:text-[#B66D59] group-hover:border-[#B66D59]">
+                      <span className="inline-flex items-center gap-3 text-xs uppercase tracking-[0.16em] font-semibold text-[#252421] bg-[#FFFFFF] border border-[#252421]/25 px-5 py-3 group-hover:bg-[#252421] group-hover:text-[#FFFFFF] group-hover:border-[#252421] transition-colors">
                         Explore Kaftans
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
                       </span>
                     </div>
                     <div className="sm:col-span-6">

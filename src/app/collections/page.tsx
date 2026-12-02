@@ -48,7 +48,7 @@ export default async function CollectionsIndexPage() {
             <ScrollReveal key={cat.id} delayMs={idx * 70}>
               <Link
                 href={`/collections/${toShortRoute(cat.slug)}`}
-                className="group block bg-[#FFFFFF] p-5 border border-[#252421]/10"
+                className="group block bg-[#FFFFFF] p-6 border border-[#252421]/15 hover:border-[#252421] transition-colors"
               >
                 <MediaPlaceholder
                   imageUrl={cat.imageUrl}
@@ -58,18 +58,20 @@ export default async function CollectionsIndexPage() {
                   placeholderNote="Collection Cover"
                   theme={cat.placeholderTheme}
                   aspectClass="aspect-[4/3]"
-                  fit="cover"
+                  fit="contain"
                 />
-                <div className="pt-5 flex items-baseline justify-between gap-4">
+                <div className="pt-5 flex items-center justify-between gap-4">
                   <div>
                     <h2 className="remy-collection-title text-[#252421] group-hover:text-[#B66D59] transition-colors">
                       {cat.name}
                     </h2>
-                    <p className="mt-1.5 text-sm sm:text-base text-[#57534E] max-w-md">
+                    <p className="mt-1.5 text-sm sm:text-base text-[#252421]/80 max-w-md">
                       {cat.description}
                     </p>
                   </div>
-                  <ArrowRight className="h-5 w-5 text-[#252421] group-hover:translate-x-1 transition-transform shrink-0" />
+                  <span className="h-11 w-11 rounded-full border border-[#252421]/25 bg-[#F9F7F3] text-[#252421] flex items-center justify-center shrink-0 group-hover:bg-[#252421] group-hover:text-[#FFFFFF] group-hover:border-[#252421] transition-colors">
+                    <ArrowRight className="h-5 w-5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
                 </div>
               </Link>
             </ScrollReveal>
@@ -79,7 +81,7 @@ export default async function CollectionsIndexPage() {
         <div className="pt-8 border-t border-[#252421]/10 space-y-8">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] font-medium text-[#747C61]">
-              Phase 2 Lookbook Architecture
+              REMY Lookbook
             </p>
             <h2 className="mt-2 remy-collection-title text-[#252421]">
               Editorial Masonry Archive
