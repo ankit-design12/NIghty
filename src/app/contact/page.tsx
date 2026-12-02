@@ -5,8 +5,8 @@ import { StorefrontShell } from "@/components/StorefrontShell";
 
 export const dynamic = "force-dynamic";
 
-export default function ContactPage() {
-  const settings = getSiteSettings();
+export default async function ContactPage() {
+  const settings = await getSiteSettings();
   const whatsappUrl = settings.whatsappNumber
     ? buildWhatsAppUrl(
         settings.whatsappNumber,

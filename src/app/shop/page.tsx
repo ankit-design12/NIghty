@@ -18,8 +18,8 @@ export default async function ShopPage({
   searchParams: Promise<{ category?: string; q?: string }>;
 }) {
   const params = await searchParams;
-  const categories = listCategories();
-  const { products } = listProducts({ status: "ACTIVE", limit: 250 });
+  const categories = await listCategories();
+  const { products } = await listProducts({ status: "ACTIVE", limit: 250 });
 
   return (
     <StorefrontShell>

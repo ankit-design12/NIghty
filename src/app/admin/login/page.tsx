@@ -7,7 +7,7 @@ import { Lock } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("admin@remy.local");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,7 +54,7 @@ export default function AdminLoginPage() {
           >
             REMY
           </Link>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#252421]/60">
+          <p className="text-[11px] uppercase tracking-[0.22em] text-[#57534E]">
             Store Owner Portal
           </p>
         </div>
@@ -67,8 +67,10 @@ export default function AdminLoginPage() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter admin email"
               className="w-full bg-[#F9F7F3] border border-[#252421]/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#252421]"
             />
           </div>
@@ -80,6 +82,7 @@ export default function AdminLoginPage() {
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter admin password"
@@ -88,7 +91,7 @@ export default function AdminLoginPage() {
           </div>
 
           {error && (
-            <p className="text-xs text-[#252421] bg-[#E7D0CA]/35 border border-[#57534E]/45 px-3 py-2">
+            <p className="text-xs text-[#252421] bg-[#E7D0CA]/45 border border-[#B66D59]/45 px-3 py-2">
               {error}
             </p>
           )}
@@ -96,34 +99,17 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2 bg-[#252421] text-[#F9F7F3] py-3 text-xs uppercase tracking-[0.18em] hover:bg-[#252421]/90 disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 bg-[#252421] text-[#F9F7F3] py-3 text-xs uppercase tracking-[0.18em] hover:bg-[#B66D59] disabled:opacity-50 transition-colors"
           >
             <Lock className="h-3.5 w-3.5" />
             {loading ? "Signing In..." : "Sign In to Admin"}
           </button>
         </form>
 
-        <div className="bg-[#F4EFE8] border border-[#252421]/12 p-4 text-xs text-[#252421]/80 space-y-1">
-          <p className="font-medium text-[#252421]">
-            Phase 1 Default Admin Access
-          </p>
-          <p>
-            Email: <code>admin@remy.local</code>
-          </p>
-          <p>
-            Password: <code>RemyAdmin2026!</code>
-          </p>
-          <p className="text-[11px] text-[#252421]/60 pt-1">
-            Configure <code>REMY_ADMIN_EMAIL</code> and{" "}
-            <code>REMY_ADMIN_PASSWORD</code> in environment variables for
-            production.
-          </p>
-        </div>
-
         <div className="text-center">
           <Link
             href="/"
-            className="text-xs uppercase tracking-[0.16em] text-[#252421]/70 underline underline-offset-4"
+            className="text-xs uppercase tracking-[0.16em] text-[#57534E] underline underline-offset-4 hover:text-[#252421]"
           >
             Back to Storefront
           </Link>

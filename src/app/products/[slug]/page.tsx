@@ -17,7 +17,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   if (!product) return { title: "Product Not Found" };
   return {
     title: product.name,
@@ -31,12 +31,12 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   if (!product || product.status !== "ACTIVE") {
     notFound();
   }
-  const related = getRelatedProducts(product.id, product.categoryId, 4);
-  const settings = getSiteSettings();
+  const related = await getRelatedProducts(product.id, product.categoryId, 4);
+  const settings = await getSiteSettings();
 
   return (
     <StorefrontShell>

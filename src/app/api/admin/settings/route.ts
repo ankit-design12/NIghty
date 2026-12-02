@@ -8,7 +8,7 @@ export async function GET() {
   if (!session || session.role !== "ADMIN") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json({ settings: getSiteSettings() });
+  return NextResponse.json({ settings: await getSiteSettings() });
 }
 
 export async function PATCH(request: Request) {
@@ -17,6 +17,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const body = (await request.json()) as Partial<SiteSettings>;
-  const updated = updateSiteSettings(body);
+  const updated = await updateSiteSettings(body);
   return NextResponse.json({ settings: updated });
 }

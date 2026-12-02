@@ -697,6 +697,7 @@ export function AdminDashboardClient({
                               {[
                                 "PENDING_GATEWAY",
                                 "AWAITING_PAYMENT",
+                                "COD_PENDING",
                                 "PAID",
                                 "FAILED",
                               ].map((ps) => (

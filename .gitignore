@@ -20,5 +20,6 @@
 npm-debug.log*
 .env
 .env*.local
+!.env.example
 next-env.d.ts
 tsconfig.tsbuildinfo

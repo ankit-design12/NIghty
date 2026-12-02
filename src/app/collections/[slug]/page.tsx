@@ -57,7 +57,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const resolvedSlug = SLUG_ALIASES[slug] || slug;
-  const category = getCategoryBySlug(resolvedSlug);
+  const category = await getCategoryBySlug(resolvedSlug);
   if (!category) return { title: "Collection Not Found" };
   return {
     title: category.name,
@@ -72,13 +72,13 @@ export default async function CollectionDetailPage({
 }) {
   const { slug } = await params;
   const resolvedSlug = SLUG_ALIASES[slug] || slug;
-  const category = getCategoryBySlug(resolvedSlug);
+  const category = await getCategoryBySlug(resolvedSlug);
   if (!category) {
     notFound();
   }
 
-  const categories = listCategories();
-  const { products } = listProducts({ status: "ACTIVE", limit: 250 });
+  const categories = await listCategories();
+  const { products } = await listProducts({ status: "ACTIVE", limit: 250 });
   const identity = COLLECTION_IDENTITY[category.slug] || {
     eyebrow: "REMY Collection",
     editorialNote: category.description,

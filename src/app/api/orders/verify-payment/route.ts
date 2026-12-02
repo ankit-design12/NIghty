@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
     }
 
-    const order = getOrderByNumber(parsed.data.orderNumber);
+    const order = await getOrderByNumber(parsed.data.orderNumber);
     if (!order) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
@@ -30,14 +30,14 @@ export async function POST(request: Request) {
     });
 
     if (!isValid) {
-      updateOrderStatus(order.id, { paymentStatus: "FAILED" });
+      await updateOrderStatus(order.id, { paymentStatus: "FAILED" });
       return NextResponse.json(
         { error: "Payment signature verification failed." },
         { status: 400 }
       );
     }
 
-    const updated = updateOrderStatus(order.id, {
+    const updated = await updateOrderStatus(order.id, {
       paymentStatus: "PAID",
       fulfillmentStatus: "CONFIRMED",
       gatewayOrderId: parsed.data.razorpayOrderId,

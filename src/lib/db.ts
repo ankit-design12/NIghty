@@ -1,7 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import type {
   Category,
   FulfillmentStatus,
@@ -17,140 +14,108 @@ import type {
   UserSummary,
 } from "@/types";
 import { hashPassword } from "@/lib/auth";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "remy.db");
+import { getDriver, type DbRow } from "@/lib/db-driver";
 
 declare global {
   // eslint-disable-next-line no-var
-  var __remyDb: DatabaseSync | undefined;
-  // eslint-disable-next-line no-var
-  var __remyDbInitialized: boolean | undefined;
+  var __remyDbInitPromise: Promise<void> | undefined;
 }
 
-function getDbInstance(): DatabaseSync {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    short_label TEXT NOT NULL,
+    description TEXT NOT NULL,
+    placeholder_theme TEXT NOT NULL DEFAULT 'cotton',
+    image_url TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    sku TEXT NOT NULL UNIQUE,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    fabric TEXT NOT NULL,
+    washing_instructions TEXT NOT NULL,
+    price INTEGER,
+    discounted_price INTEGER,
+    sizes_json TEXT NOT NULL,
+    colours_json TEXT NOT NULL,
+    images_json TEXT NOT NULL,
+    stock INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    is_featured INTEGER NOT NULL DEFAULT 0,
+    is_bestseller INTEGER NOT NULL DEFAULT 0,
+    is_placeholder INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_products_status ON products(status)`,
+  `CREATE INDEX IF NOT EXISTS idx_products_slug ON products(slug)`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    phone TEXT,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'CUSTOMER',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    order_number TEXT NOT NULL UNIQUE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    customer_name TEXT NOT NULL,
+    customer_email TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    shipping_address_json TEXT NOT NULL,
+    items_json TEXT NOT NULL,
+    subtotal INTEGER,
+    shipping_fee INTEGER NOT NULL DEFAULT 0,
+    total_amount INTEGER,
+    has_unpriced_items INTEGER NOT NULL DEFAULT 0,
+    payment_gateway TEXT NOT NULL DEFAULT 'RAZORPAY',
+    payment_status TEXT NOT NULL DEFAULT 'PENDING_GATEWAY',
+    gateway_order_id TEXT,
+    fulfillment_status TEXT NOT NULL DEFAULT 'NEW',
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_number ON orders(order_number)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(customer_email)`,
+  `CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+];
+
+async function initSchemaAndSeed(): Promise<void> {
+  const driver = await getDriver();
+
+  for (const stmt of SCHEMA_STATEMENTS) {
+    await driver.execute(stmt);
   }
-  if (!globalThis.__remyDb) {
-    globalThis.__remyDb = new DatabaseSync(DB_PATH);
-    globalThis.__remyDb.exec("PRAGMA journal_mode = WAL;");
-    globalThis.__remyDb.exec("PRAGMA foreign_keys = ON;");
-  }
-  if (!globalThis.__remyDbInitialized) {
-    initializeSchema(globalThis.__remyDb);
-    seedInitialData(globalThis.__remyDb);
-    globalThis.__remyDbInitialized = true;
-  }
-  return globalThis.__remyDb;
-}
 
-function initializeSchema(db: DatabaseSync): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS categories (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      short_label TEXT NOT NULL,
-      description TEXT NOT NULL,
-      placeholder_theme TEXT NOT NULL DEFAULT 'cotton',
-      image_url TEXT,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS products (
-      id TEXT PRIMARY KEY,
-      sku TEXT NOT NULL UNIQUE,
-      slug TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      description TEXT NOT NULL,
-      category_id TEXT NOT NULL,
-      fabric TEXT NOT NULL,
-      washing_instructions TEXT NOT NULL,
-      price INTEGER,
-      discounted_price INTEGER,
-      sizes_json TEXT NOT NULL,
-      colours_json TEXT NOT NULL,
-      images_json TEXT NOT NULL,
-      stock INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'ACTIVE',
-      is_featured INTEGER NOT NULL DEFAULT 0,
-      is_bestseller INTEGER NOT NULL DEFAULT 0,
-      is_placeholder INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
-    CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
-    CREATE INDEX IF NOT EXISTS idx_products_slug ON products(slug);
-
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'CUSTOMER',
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS orders (
-      id TEXT PRIMARY KEY,
-      order_number TEXT NOT NULL UNIQUE,
-      user_id TEXT,
-      customer_name TEXT NOT NULL,
-      customer_email TEXT NOT NULL,
-      customer_phone TEXT NOT NULL,
-      shipping_address_json TEXT NOT NULL,
-      items_json TEXT NOT NULL,
-      subtotal INTEGER,
-      shipping_fee INTEGER NOT NULL DEFAULT 0,
-      total_amount INTEGER,
-      has_unpriced_items INTEGER NOT NULL DEFAULT 0,
-      payment_gateway TEXT NOT NULL DEFAULT 'RAZORPAY',
-      payment_status TEXT NOT NULL DEFAULT 'PENDING_GATEWAY',
-      gateway_order_id TEXT,
-      fulfillment_status TEXT NOT NULL DEFAULT 'NEW',
-      notes TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_orders_number ON orders(order_number);
-    CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(customer_email);
-
-    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS site_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-  `);
-}
-
-function seedInitialData(db: DatabaseSync): void {
   const now = new Date().toISOString();
 
   // Seed Categories if empty
-  const catCountRow = db
-    .prepare("SELECT COUNT(*) as count FROM categories")
-    .get() as { count: number };
-
-  if (catCountRow.count === 0) {
-    const insertCat = db.prepare(`
-      INSERT INTO categories (id, name, slug, short_label, description, placeholder_theme, image_url, sort_order, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
+  const catCountRow = await driver.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) as count FROM categories"
+  );
+  if (Number(catCountRow?.count ?? 0) === 0) {
     const categoriesSeed = [
       {
         id: "cat-cotton",
@@ -195,34 +160,29 @@ function seedInitialData(db: DatabaseSync): void {
     ];
 
     for (const c of categoriesSeed) {
-      insertCat.run(
-        c.id,
-        c.name,
-        c.slug,
-        c.shortLabel,
-        c.description,
-        c.theme,
-        null,
-        c.sortOrder,
-        now
+      await driver.execute(
+        `INSERT INTO categories (id, name, slug, short_label, description, placeholder_theme, image_url, sort_order, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          c.id,
+          c.name,
+          c.slug,
+          c.shortLabel,
+          c.description,
+          c.theme,
+          c.sortOrder,
+          now,
+        ]
       );
     }
   }
 
-  // Seed Phase 1 Placeholder Products if empty (NO invented product names or prices)
-  const prodCountRow = db
-    .prepare("SELECT COUNT(*) as count FROM products")
-    .get() as { count: number };
-
-  if (prodCountRow.count === 0) {
-    const insertProd = db.prepare(`
-      INSERT INTO products (
-        id, sku, slug, name, description, category_id, fabric, washing_instructions,
-        price, discounted_price, sizes_json, colours_json, images_json, stock,
-        status, is_featured, is_bestseller, is_placeholder, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
+  // Seed Placeholder Products if empty
+  const prodCountRow = await driver.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) as count FROM products"
+  );
+  if (Number(prodCountRow?.count ?? 0) === 0) {
     const defaultSizes = JSON.stringify(["XS", "S", "M", "L", "XL", "XXL"]);
     const defaultColours = JSON.stringify([
       { name: "Warm Ivory (Placeholder)", hex: "#F9F7F3" },
@@ -237,7 +197,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "cotton-nighty-placeholder-01",
         name: "Cotton Nighty — Placeholder 01",
         categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Cotton (Exact fabric composition will be updated with photos)",
         isFeatured: 1,
         isBestseller: 1,
       },
@@ -247,7 +207,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "cotton-nighty-placeholder-02",
         name: "Cotton Nighty — Placeholder 02",
         categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Cotton (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 1,
       },
@@ -257,7 +217,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "cotton-nighty-placeholder-03",
         name: "Cotton Nighty — Placeholder 03",
         categoryId: "cat-cotton",
-        fabric: "Cotton (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Cotton (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
@@ -267,7 +227,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "linen-nighty-placeholder-01",
         name: "Linen Nighty — Placeholder 01",
         categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Linen (Exact fabric composition will be updated with photos)",
         isFeatured: 1,
         isBestseller: 1,
       },
@@ -277,7 +237,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "linen-nighty-placeholder-02",
         name: "Linen Nighty — Placeholder 02",
         categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Linen (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
@@ -287,37 +247,37 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "linen-nighty-placeholder-03",
         name: "Linen Nighty — Placeholder 03",
         categoryId: "cat-linen",
-        fabric: "Linen (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Linen (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
       {
-        id: "prod-ryn-01",
-        sku: "REMY-RYN-01",
+        id: "prod-ray-01",
+        sku: "REMY-RAY-01",
         slug: "rayon-nighty-placeholder-01",
         name: "Rayon Nighty — Placeholder 01",
         categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Rayon (Exact fabric composition will be updated with photos)",
         isFeatured: 1,
         isBestseller: 1,
       },
       {
-        id: "prod-ryn-02",
-        sku: "REMY-RYN-02",
+        id: "prod-ray-02",
+        sku: "REMY-RAY-02",
         slug: "rayon-nighty-placeholder-02",
         name: "Rayon Nighty — Placeholder 02",
         categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Rayon (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
       {
-        id: "prod-ryn-03",
-        sku: "REMY-RYN-03",
+        id: "prod-ray-03",
+        sku: "REMY-RAY-03",
         slug: "rayon-nighty-placeholder-03",
         name: "Rayon Nighty — Placeholder 03",
         categoryId: "cat-rayon",
-        fabric: "Rayon (Exact fabric composition will be updated in Phase 2)",
+        fabric: "Rayon (Exact fabric composition will be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
@@ -327,7 +287,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "kaftan-placeholder-01",
         name: "Kaftan — Placeholder 01",
         categoryId: "cat-kaftans",
-        fabric: "To be updated with final product details in Phase 2",
+        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
         isFeatured: 1,
         isBestseller: 1,
       },
@@ -337,7 +297,7 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "kaftan-placeholder-02",
         name: "Kaftan — Placeholder 02",
         categoryId: "cat-kaftans",
-        fabric: "To be updated with final product details in Phase 2",
+        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
@@ -347,63 +307,95 @@ function seedInitialData(db: DatabaseSync): void {
         slug: "kaftan-placeholder-03",
         name: "Kaftan — Placeholder 03",
         categoryId: "cat-kaftans",
-        fabric: "To be updated with final product details in Phase 2",
+        fabric: "Relaxed Kaftan Drape (Details to be updated with photos)",
         isFeatured: 0,
         isBestseller: 0,
       },
     ];
 
     for (const p of placeholderCatalogue) {
-      insertProd.run(
-        p.id,
-        p.sku,
-        p.slug,
-        p.name,
-        "Phase 1 neutral product placeholder. Final silhouette description, sizing notes, and product photographs will be added from the Admin Dashboard in Phase 2.",
-        p.categoryId,
-        p.fabric,
-        "Garment-specific washing and care instructions will be updated when product photography and specifications are uploaded.",
-        null, // price intentionally null (no invented prices)
-        null, // discounted_price intentionally null
-        defaultSizes,
-        defaultColours,
-        JSON.stringify([]),
-        10,
-        "ACTIVE",
-        p.isFeatured,
-        p.isBestseller,
-        1,
-        now,
-        now
+      await driver.execute(
+        `INSERT INTO products (
+          id, sku, slug, name, description, category_id, fabric, washing_instructions,
+          price, discounted_price, sizes_json, colours_json, images_json, stock,
+          status, is_featured, is_bestseller, is_placeholder, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 10, 'ACTIVE', ?, ?, 1, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          p.id,
+          p.sku,
+          p.slug,
+          p.name,
+          "Neutral product slot ready for final garment photography, description, and pricing in Admin.",
+          p.categoryId,
+          p.fabric,
+          "Gentle cold wash recommended. Garment-specific care details will be updated with photography.",
+          defaultSizes,
+          defaultColours,
+          JSON.stringify([]),
+          p.isFeatured,
+          p.isBestseller,
+          now,
+          now,
+        ]
       );
     }
   }
 
-  // Seed Default Admin User if no admin exists
-  const adminCountRow = db
-    .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'ADMIN'")
-    .get() as { count: number };
+  // Secure Admin Seeding / Rotation from Environment Variables
+  const envAdminEmail = process.env.REMY_ADMIN_EMAIL?.trim().toLowerCase();
+  const envAdminPassword = process.env.REMY_ADMIN_PASSWORD?.trim();
+  const adminCountRow = await driver.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) as count FROM users WHERE role = 'ADMIN'"
+  );
+  const adminCount = Number(adminCountRow?.count ?? 0);
 
-  if (adminCountRow.count === 0) {
-    const adminEmail = process.env.REMY_ADMIN_EMAIL || "admin@remy.local";
-    const adminPassword = process.env.REMY_ADMIN_PASSWORD || "RemyAdmin2026!";
-    db.prepare(
+  if (envAdminEmail && envAdminPassword) {
+    const legacySeeded = await driver.queryOne<{ id: string }>(
+      "SELECT id FROM users WHERE id = 'user-admin-01' AND email = 'admin@remy.local' AND role = 'ADMIN'"
+    );
+    const matchingUser = await driver.queryOne<{ id: string }>(
+      "SELECT id FROM users WHERE LOWER(email) = LOWER(?)",
+      [envAdminEmail]
+    );
+
+    if (legacySeeded && !matchingUser) {
+      await driver.execute(
+        "UPDATE users SET email = ?, password_hash = ? WHERE id = ?",
+        [envAdminEmail, hashPassword(envAdminPassword), legacySeeded.id]
+      );
+    } else if (adminCount === 0 && !matchingUser) {
+      await driver.execute(
+        `INSERT INTO users (id, name, email, phone, password_hash, role, created_at)
+         VALUES (?, ?, ?, NULL, ?, 'ADMIN', ?)`,
+        [
+          "user-admin-01",
+          "REMY Store Owner",
+          envAdminEmail,
+          hashPassword(envAdminPassword),
+          now,
+        ]
+      );
+    }
+  } else if (adminCount === 0 && process.env.NODE_ENV !== "production") {
+    // Local dev fallback only when env vars haven't been set yet
+    await driver.execute(
       `INSERT INTO users (id, name, email, phone, password_hash, role, created_at)
-       VALUES (?, ?, ?, ?, ?, 'ADMIN', ?)`
-    ).run(
-      "user-admin-01",
-      "REMY Store Owner",
-      adminEmail.toLowerCase(),
-      null,
-      hashPassword(adminPassword),
-      now
+       VALUES (?, ?, ?, NULL, ?, 'ADMIN', ?)`,
+      [
+        "user-admin-01",
+        "REMY Store Owner",
+        "owner@remy.local",
+        hashPassword("RemyLocalDev!2026"),
+        now,
+      ]
     );
   }
 
-  // Seed Site Settings if missing
+  // Seed Site Settings (with store owner's verified defaults)
   const defaultSettings: Record<string, string> = {
     announcementText:
-      "REMY · Everyday comfort deserves beautiful design · Promotional updates configurable in Admin",
+      "REMY · Everyday comfort deserves beautiful design · WhatsApp & COD available",
     announcementEnabled: "true",
     heroHeadline: "Comfort, Reimagined.",
     heroSubtext: "Everyday moments deserve a softer kind of style.",
@@ -416,39 +408,53 @@ function seedInitialData(db: DatabaseSync): void {
     featuredDescription:
       "A calm curation of relaxed proportions and thoughtful everyday styles. Designed to frame REMY's upcoming product photography with editorial clarity.",
     featuredCategorySlug: "kaftans",
-    whatsappNumber: "",
-    contactEmail: "",
-    businessAddress: "",
-    instagramUrl: "",
+    whatsappNumber: "918356813636",
+    contactEmail: "kindevil043@gmail.com",
+    businessAddress: "Jogeshwari, Mumbai",
+    instagramUrl:
+      "https://www.instagram.com/remy_night_wear?lqvp=MXcwbXkybmVqYnZxZg==",
     facebookUrl: "",
     pinterestUrl: "",
   };
 
-  const insertSetting = db.prepare(
-    `INSERT OR IGNORE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)`
-  );
   for (const [k, v] of Object.entries(defaultSettings)) {
-    insertSetting.run(k, v, now);
+    await driver.execute(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (key) DO NOTHING`,
+      [k, v, now]
+    );
   }
 
-  // Upgrade untouched Phase 1 seed defaults to latest creative copy if still on initial strings
-  db.prepare(
-    `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'heroHeadline' AND value = 'Comfort Looks Beautiful on You.'`
-  ).run("Comfort, Reimagined.", now);
-  db.prepare(
-    `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'heroSubtext' AND value = 'Discover everyday comfort, thoughtfully styled.'`
-  ).run("Everyday moments deserve a softer kind of style.", now);
-  db.prepare(
-    `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'heroCtaLabel' AND value = 'Explore Collection'`
-  ).run("Discover REMY", now);
-  db.prepare(
-    `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'brandIntroTitle' AND value = 'Everyday Comfort, Thoughtfully Styled'`
-  ).run("Not just what you wear. How you feel.", now);
+  // Backfill blank Phase 1 store settings if still empty strings
+  const backfillPairs: Array<[string, string]> = [
+    ["whatsappNumber", defaultSettings.whatsappNumber],
+    ["contactEmail", defaultSettings.contactEmail],
+    ["businessAddress", defaultSettings.businessAddress],
+    ["instagramUrl", defaultSettings.instagramUrl],
+  ];
+  for (const [k, v] of backfillPairs) {
+    await driver.execute(
+      "UPDATE site_settings SET value = ?, updated_at = ? WHERE key = ? AND value = ''",
+      [v, now, k]
+    );
+  }
+}
+
+async function ensureDbReady() {
+  if (!globalThis.__remyDbInitPromise) {
+    globalThis.__remyDbInitPromise = initSchemaAndSeed().catch((err) => {
+      globalThis.__remyDbInitPromise = undefined;
+      throw err;
+    });
+  }
+  await globalThis.__remyDbInitPromise;
+  return getDriver();
 }
 
 // ---------- Mapping Helpers ----------
 
-function mapCategory(row: Record<string, unknown>): Category {
+function mapCategory(row: DbRow): Category {
   return {
     id: String(row.id),
     name: String(row.name),
@@ -473,7 +479,7 @@ function safeJsonParse<T>(raw: unknown, fallback: T): T {
   }
 }
 
-function mapProduct(row: Record<string, unknown>): Product {
+function mapProduct(row: DbRow): Product {
   return {
     id: String(row.id),
     sku: String(row.sku),
@@ -507,7 +513,7 @@ function mapProduct(row: Record<string, unknown>): Product {
   };
 }
 
-function mapOrder(row: Record<string, unknown>): Order {
+function mapOrder(row: DbRow): Order {
   return {
     id: String(row.id),
     orderNumber: String(row.order_number),
@@ -545,57 +551,60 @@ function mapOrder(row: Record<string, unknown>): Order {
 
 // ---------- Categories ----------
 
-export function listCategories(): Category[] {
-  const db = getDbInstance();
-  const rows = db
-    .prepare(
-      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'ACTIVE') as product_count
-       FROM categories c
-       ORDER BY c.sort_order ASC, c.name ASC`
-    )
-    .all() as Record<string, unknown>[];
+export async function listCategories(): Promise<Category[]> {
+  const db = await ensureDbReady();
+  const rows = await db.queryAll<DbRow>(
+    `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'ACTIVE') as product_count
+     FROM categories c
+     ORDER BY c.sort_order ASC, c.name ASC`
+  );
   return rows.map(mapCategory);
 }
 
-export function getCategoryBySlug(slug: string): Category | null {
-  const db = getDbInstance();
-  const row = db
-    .prepare("SELECT * FROM categories WHERE slug = ?")
-    .get(slug) as Record<string, unknown> | undefined;
+export async function getCategoryBySlug(
+  slug: string
+): Promise<Category | null> {
+  const db = await ensureDbReady();
+  const row = await db.queryOne<DbRow>(
+    "SELECT * FROM categories WHERE slug = ?",
+    [slug]
+  );
   return row ? mapCategory(row) : null;
 }
 
-export function createCategory(input: {
+export async function createCategory(input: {
   name: string;
   slug: string;
   shortLabel: string;
   description: string;
   placeholderTheme?: string;
   sortOrder?: number;
-}): Category {
-  const db = getDbInstance();
+}): Promise<Category> {
+  const db = await ensureDbReady();
   const id = `cat-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
-  db.prepare(
+  await db.execute(
     `INSERT INTO categories (id, name, slug, short_label, description, placeholder_theme, image_url, sort_order, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`
-  ).run(
-    id,
-    input.name,
-    input.slug,
-    input.shortLabel,
-    input.description,
-    input.placeholderTheme || "cotton",
-    input.sortOrder ?? 10,
-    now
+     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+    [
+      id,
+      input.name,
+      input.slug,
+      input.shortLabel,
+      input.description,
+      input.placeholderTheme || "cotton",
+      input.sortOrder ?? 10,
+      now,
+    ]
   );
-  const row = db
-    .prepare("SELECT * FROM categories WHERE id = ?")
-    .get(id) as Record<string, unknown>;
-  return mapCategory(row);
+  const row = await db.queryOne<DbRow>(
+    "SELECT * FROM categories WHERE id = ?",
+    [id]
+  );
+  return mapCategory(row!);
 }
 
-export function updateCategory(
+export async function updateCategory(
   id: string,
   input: Partial<{
     name: string;
@@ -606,47 +615,53 @@ export function updateCategory(
     imageUrl: string | null;
     sortOrder: number;
   }>
-): Category | null {
-  const db = getDbInstance();
-  const existingRow = db
-    .prepare("SELECT * FROM categories WHERE id = ?")
-    .get(id) as Record<string, unknown> | undefined;
+): Promise<Category | null> {
+  const db = await ensureDbReady();
+  const existingRow = await db.queryOne<DbRow>(
+    "SELECT * FROM categories WHERE id = ?",
+    [id]
+  );
   if (!existingRow) return null;
   const existing = mapCategory(existingRow);
 
-  db.prepare(
+  await db.execute(
     `UPDATE categories
      SET name = ?, slug = ?, short_label = ?, description = ?, placeholder_theme = ?, image_url = ?, sort_order = ?
-     WHERE id = ?`
-  ).run(
-    input.name ?? existing.name,
-    input.slug ?? existing.slug,
-    input.shortLabel ?? existing.shortLabel,
-    input.description ?? existing.description,
-    input.placeholderTheme ?? existing.placeholderTheme,
-    input.imageUrl !== undefined ? input.imageUrl : existing.imageUrl,
-    input.sortOrder ?? existing.sortOrder,
-    id
+     WHERE id = ?`,
+    [
+      input.name ?? existing.name,
+      input.slug ?? existing.slug,
+      input.shortLabel ?? existing.shortLabel,
+      input.description ?? existing.description,
+      input.placeholderTheme ?? existing.placeholderTheme,
+      input.imageUrl !== undefined ? input.imageUrl : existing.imageUrl,
+      input.sortOrder ?? existing.sortOrder,
+      id,
+    ]
   );
-  const updated = db
-    .prepare("SELECT * FROM categories WHERE id = ?")
-    .get(id) as Record<string, unknown>;
-  return mapCategory(updated);
+  const updated = await db.queryOne<DbRow>(
+    "SELECT * FROM categories WHERE id = ?",
+    [id]
+  );
+  return mapCategory(updated!);
 }
 
-export function deleteCategory(id: string): { ok: boolean; error?: string } {
-  const db = getDbInstance();
-  const countRow = db
-    .prepare("SELECT COUNT(*) as count FROM products WHERE category_id = ?")
-    .get(id) as { count: number };
-  if (countRow.count > 0) {
+export async function deleteCategory(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const db = await ensureDbReady();
+  const countRow = await db.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) as count FROM products WHERE category_id = ?",
+    [id]
+  );
+  if (Number(countRow?.count ?? 0) > 0) {
     return {
       ok: false,
       error:
         "Cannot delete a category that still contains products. Reassign or delete its products first.",
     };
   }
-  const result = db.prepare("DELETE FROM categories WHERE id = ?").run(id);
+  const result = await db.execute("DELETE FROM categories WHERE id = ?", [id]);
   return { ok: result.changes > 0 };
 }
 
@@ -665,11 +680,13 @@ export interface ProductFilterOptions {
   offset?: number;
 }
 
-export function listProducts(options: ProductFilterOptions = {}): {
+export async function listProducts(
+  options: ProductFilterOptions = {}
+): Promise<{
   products: Product[];
   total: number;
-} {
-  const db = getDbInstance();
+}> {
+  const db = await ensureDbReady();
   const where: string[] = [];
   const params: (string | number)[] = [];
 
@@ -711,7 +728,8 @@ export function listProducts(options: ProductFilterOptions = {}): {
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
-  let orderSql = "ORDER BY p.is_featured DESC, p.is_bestseller DESC, p.created_at DESC";
+  let orderSql =
+    "ORDER BY p.is_featured DESC, p.is_bestseller DESC, p.created_at DESC";
   switch (options.sort) {
     case "newest":
       orderSql = "ORDER BY p.created_at DESC";
@@ -731,77 +749,72 @@ export function listProducts(options: ProductFilterOptions = {}): {
       break;
   }
 
-  const countRow = db
-    .prepare(
-      `SELECT COUNT(*) as count
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-       ${whereSql}`
-    )
-    .get(...params) as { count: number };
+  const countRow = await db.queryOne<{ count: number | string }>(
+    `SELECT COUNT(*) as count
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     ${whereSql}`,
+    params
+  );
 
   const limit = options.limit ?? 100;
   const offset = options.offset ?? 0;
 
-  const rows = db
-    .prepare(
-      `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-       ${whereSql}
-       ${orderSql}
-       LIMIT ? OFFSET ?`
-    )
-    .all(...params, limit, offset) as Record<string, unknown>[];
+  const rows = await db.queryAll<DbRow>(
+    `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     ${whereSql}
+     ${orderSql}
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
 
   return {
     products: rows.map(mapProduct),
-    total: countRow.count,
+    total: Number(countRow?.count ?? 0),
   };
 }
 
-export function getProductBySlug(slug: string): Product | null {
-  const db = getDbInstance();
-  const row = db
-    .prepare(
-      `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-       WHERE p.slug = ?`
-    )
-    .get(slug) as Record<string, unknown> | undefined;
+export async function getProductBySlug(slug: string): Promise<Product | null> {
+  const db = await ensureDbReady();
+  const row = await db.queryOne<DbRow>(
+    `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     WHERE p.slug = ?`,
+    [slug]
+  );
   return row ? mapProduct(row) : null;
 }
 
-export function getProductById(id: string): Product | null {
-  const db = getDbInstance();
-  const row = db
-    .prepare(
-      `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-       WHERE p.id = ?`
-    )
-    .get(id) as Record<string, unknown> | undefined;
+export async function getProductById(id: string): Promise<Product | null> {
+  const db = await ensureDbReady();
+  const row = await db.queryOne<DbRow>(
+    `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     WHERE p.id = ?`,
+    [id]
+  );
   return row ? mapProduct(row) : null;
 }
 
-export function getRelatedProducts(
+export async function getRelatedProducts(
   productId: string,
   categoryId: string,
   limit = 4
-): Product[] {
-  const db = getDbInstance();
-  const rows = db
-    .prepare(
-      `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
-       FROM products p
-       JOIN categories c ON c.id = p.category_id
-       WHERE p.status = 'ACTIVE' AND p.id != ? AND p.category_id = ?
-       ORDER BY p.is_featured DESC, p.created_at DESC
-       LIMIT ?`
-    )
-    .all(productId, categoryId, limit) as Record<string, unknown>[];
+): Promise<Product[]> {
+  const db = await ensureDbReady();
+  const rows = await db.queryAll<DbRow>(
+    `SELECT p.*, c.name as category_name, c.slug as category_slug, c.short_label as category_short_label
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'ACTIVE' AND p.id != ? AND p.category_id = ?
+     ORDER BY p.is_featured DESC, p.created_at DESC
+     LIMIT ?`,
+    [productId, categoryId, limit]
+  );
   return rows.map(mapProduct);
 }
 
@@ -825,53 +838,56 @@ export interface UpsertProductInput {
   isPlaceholder: boolean;
 }
 
-export function createProduct(input: UpsertProductInput): Product {
-  const db = getDbInstance();
+export async function createProduct(
+  input: UpsertProductInput
+): Promise<Product> {
+  const db = await ensureDbReady();
   const id = `prod-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO products (
       id, sku, slug, name, description, category_id, fabric, washing_instructions,
       price, discounted_price, sizes_json, colours_json, images_json, stock,
       status, is_featured, is_bestseller, is_placeholder, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    input.sku,
-    input.slug,
-    input.name,
-    input.description,
-    input.categoryId,
-    input.fabric,
-    input.washingInstructions,
-    input.price,
-    input.discountedPrice,
-    JSON.stringify(input.sizes),
-    JSON.stringify(input.colours),
-    JSON.stringify(input.images),
-    input.stock,
-    input.status,
-    input.isFeatured ? 1 : 0,
-    input.isBestseller ? 1 : 0,
-    input.isPlaceholder ? 1 : 0,
-    now,
-    now
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.sku,
+      input.slug,
+      input.name,
+      input.description,
+      input.categoryId,
+      input.fabric,
+      input.washingInstructions,
+      input.price,
+      input.discountedPrice,
+      JSON.stringify(input.sizes),
+      JSON.stringify(input.colours),
+      JSON.stringify(input.images),
+      input.stock,
+      input.status,
+      input.isFeatured ? 1 : 0,
+      input.isBestseller ? 1 : 0,
+      input.isPlaceholder ? 1 : 0,
+      now,
+      now,
+    ]
   );
 
-  return getProductById(id)!;
+  return (await getProductById(id))!;
 }
 
-export function updateProduct(
+export async function updateProduct(
   id: string,
   input: Partial<UpsertProductInput>
-): Product | null {
-  const db = getDbInstance();
-  const existing = getProductById(id);
+): Promise<Product | null> {
+  const db = await ensureDbReady();
+  const existing = await getProductById(id);
   if (!existing) return null;
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.execute(
     `UPDATE products SET
       sku = ?,
       slug = ?,
@@ -891,67 +907,69 @@ export function updateProduct(
       is_bestseller = ?,
       is_placeholder = ?,
       updated_at = ?
-     WHERE id = ?`
-  ).run(
-    input.sku ?? existing.sku,
-    input.slug ?? existing.slug,
-    input.name ?? existing.name,
-    input.description ?? existing.description,
-    input.categoryId ?? existing.categoryId,
-    input.fabric ?? existing.fabric,
-    input.washingInstructions ?? existing.washingInstructions,
-    input.price !== undefined ? input.price : existing.price,
-    input.discountedPrice !== undefined
-      ? input.discountedPrice
-      : existing.discountedPrice,
-    JSON.stringify(input.sizes ?? existing.sizes),
-    JSON.stringify(input.colours ?? existing.colours),
-    JSON.stringify(input.images ?? existing.images),
-    input.stock !== undefined ? input.stock : existing.stock,
-    input.status ?? existing.status,
-    input.isFeatured !== undefined
-      ? input.isFeatured
-        ? 1
-        : 0
-      : existing.isFeatured
-        ? 1
-        : 0,
-    input.isBestseller !== undefined
-      ? input.isBestseller
-        ? 1
-        : 0
-      : existing.isBestseller
-        ? 1
-        : 0,
-    input.isPlaceholder !== undefined
-      ? input.isPlaceholder
-        ? 1
-        : 0
-      : existing.isPlaceholder
-        ? 1
-        : 0,
-    now,
-    id
+     WHERE id = ?`,
+    [
+      input.sku ?? existing.sku,
+      input.slug ?? existing.slug,
+      input.name ?? existing.name,
+      input.description ?? existing.description,
+      input.categoryId ?? existing.categoryId,
+      input.fabric ?? existing.fabric,
+      input.washingInstructions ?? existing.washingInstructions,
+      input.price !== undefined ? input.price : existing.price,
+      input.discountedPrice !== undefined
+        ? input.discountedPrice
+        : existing.discountedPrice,
+      JSON.stringify(input.sizes ?? existing.sizes),
+      JSON.stringify(input.colours ?? existing.colours),
+      JSON.stringify(input.images ?? existing.images),
+      input.stock !== undefined ? input.stock : existing.stock,
+      input.status ?? existing.status,
+      input.isFeatured !== undefined
+        ? input.isFeatured
+          ? 1
+          : 0
+        : existing.isFeatured
+          ? 1
+          : 0,
+      input.isBestseller !== undefined
+        ? input.isBestseller
+          ? 1
+          : 0
+        : existing.isBestseller
+          ? 1
+          : 0,
+      input.isPlaceholder !== undefined
+        ? input.isPlaceholder
+          ? 1
+          : 0
+        : existing.isPlaceholder
+          ? 1
+          : 0,
+      now,
+      id,
+    ]
   );
 
   return getProductById(id);
 }
 
-export function deleteProduct(id: string): boolean {
-  const db = getDbInstance();
-  const res = db.prepare("DELETE FROM products WHERE id = ?").run(id);
+export async function deleteProduct(id: string): Promise<boolean> {
+  const db = await ensureDbReady();
+  const res = await db.execute("DELETE FROM products WHERE id = ?", [id]);
   return res.changes > 0;
 }
 
 // ---------- Users ----------
 
-export function getUserByEmail(
+export async function getUserByEmail(
   email: string
-): (UserSummary & { passwordHash: string }) | null {
-  const db = getDbInstance();
-  const row = db
-    .prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)")
-    .get(email.trim()) as Record<string, unknown> | undefined;
+): Promise<(UserSummary & { passwordHash: string }) | null> {
+  const db = await ensureDbReady();
+  const row = await db.queryOne<DbRow>(
+    "SELECT * FROM users WHERE LOWER(email) = LOWER(?)",
+    [email.trim()]
+  );
   if (!row) return null;
   return {
     id: String(row.id),
@@ -964,27 +982,28 @@ export function getUserByEmail(
   };
 }
 
-export function createUser(input: {
+export async function createUser(input: {
   name: string;
   email: string;
   phone?: string;
   password: string;
   role?: "ADMIN" | "CUSTOMER";
-}): UserSummary {
-  const db = getDbInstance();
+}): Promise<UserSummary> {
+  const db = await ensureDbReady();
   const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
-  db.prepare(
+  await db.execute(
     `INSERT INTO users (id, name, email, phone, password_hash, role, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    input.name.trim(),
-    input.email.trim().toLowerCase(),
-    input.phone?.trim() || null,
-    hashPassword(input.password),
-    input.role || "CUSTOMER",
-    now
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.name.trim(),
+      input.email.trim().toLowerCase(),
+      input.phone?.trim() || null,
+      hashPassword(input.password),
+      input.role || "CUSTOMER",
+      now,
+    ]
   );
   return {
     id,
@@ -996,13 +1015,11 @@ export function createUser(input: {
   };
 }
 
-export function listCustomers(): UserSummary[] {
-  const db = getDbInstance();
-  const rows = db
-    .prepare(
-      "SELECT id, name, email, phone, role, created_at FROM users ORDER BY created_at DESC"
-    )
-    .all() as Record<string, unknown>[];
+export async function listCustomers(): Promise<UserSummary[]> {
+  const db = await ensureDbReady();
+  const rows = await db.queryAll<DbRow>(
+    "SELECT id, name, email, phone, role, created_at FROM users ORDER BY created_at DESC"
+  );
   return rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -1015,7 +1032,7 @@ export function listCustomers(): UserSummary[] {
 
 // ---------- Orders ----------
 
-export function createOrder(input: {
+export async function createOrder(input: {
   userId?: string | null;
   customerName: string;
   customerEmail: string;
@@ -1025,74 +1042,86 @@ export function createOrder(input: {
   shippingFee: number;
   paymentGateway: string;
   paymentStatus: PaymentStatus;
+  fulfillmentStatus?: FulfillmentStatus;
   gatewayOrderId?: string | null;
   notes?: string;
-}): Order {
-  const db = getDbInstance();
+}): Promise<Order> {
+  const db = await ensureDbReady();
   const id = `ord-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   const year = new Date().getFullYear();
   const orderNumber = `RMY-${year}-${randomSuffix}`;
 
-  const hasUnpriced = input.items.some((i) => i.isPlaceholderPrice || i.unitPrice === null);
+  const hasUnpriced = input.items.some(
+    (i) => i.isPlaceholderPrice || i.unitPrice === null
+  );
   const subtotal = hasUnpriced
     ? null
     : input.items.reduce((acc, item) => acc + (item.lineTotal ?? 0), 0);
   const totalAmount = subtotal === null ? null : subtotal + input.shippingFee;
 
-  db.prepare(
-    `INSERT INTO orders (
-      id, order_number, user_id, customer_name, customer_email, customer_phone,
-      shipping_address_json, items_json, subtotal, shipping_fee, total_amount,
-      has_unpriced_items, payment_gateway, payment_status, gateway_order_id,
-      fulfillment_status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?)`
-  ).run(
-    id,
-    orderNumber,
-    input.userId || null,
-    input.customerName,
-    input.customerEmail.toLowerCase(),
-    input.customerPhone,
-    JSON.stringify(input.shippingAddress),
-    JSON.stringify(input.items),
-    subtotal,
-    input.shippingFee,
-    totalAmount,
-    hasUnpriced ? 1 : 0,
-    input.paymentGateway,
-    input.paymentStatus,
-    input.gatewayOrderId || null,
-    input.notes || null,
-    now,
-    now
-  );
+  await db.withTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO orders (
+        id, order_number, user_id, customer_name, customer_email, customer_phone,
+        shipping_address_json, items_json, subtotal, shipping_fee, total_amount,
+        has_unpriced_items, payment_gateway, payment_status, gateway_order_id,
+        fulfillment_status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        orderNumber,
+        input.userId || null,
+        input.customerName,
+        input.customerEmail.toLowerCase(),
+        input.customerPhone,
+        JSON.stringify(input.shippingAddress),
+        JSON.stringify(input.items),
+        subtotal,
+        input.shippingFee,
+        totalAmount,
+        hasUnpriced ? 1 : 0,
+        input.paymentGateway,
+        input.paymentStatus,
+        input.gatewayOrderId || null,
+        input.fulfillmentStatus || "NEW",
+        input.notes || null,
+        now,
+        now,
+      ]
+    );
 
-  // Decrement stock for ordered products where stock >= quantity
-  const decStock = db.prepare(
-    `UPDATE products SET stock = MAX(0, stock - ?), updated_at = ? WHERE id = ?`
-  );
-  for (const item of input.items) {
-    decStock.run(item.quantity, now, item.productId);
-  }
+    for (const item of input.items) {
+      await tx.execute(
+        `UPDATE products
+         SET stock = CASE WHEN stock >= ? THEN stock - ? ELSE 0 END,
+             updated_at = ?
+         WHERE id = ?`,
+        [item.quantity, item.quantity, now, item.productId]
+      );
+    }
+  });
 
-  return getOrderByNumber(orderNumber)!;
+  return (await getOrderByNumber(orderNumber))!;
 }
 
-export function getOrderByNumber(orderNumber: string): Order | null {
-  const db = getDbInstance();
-  const row = db
-    .prepare("SELECT * FROM orders WHERE order_number = ?")
-    .get(orderNumber) as Record<string, unknown> | undefined;
+export async function getOrderByNumber(
+  orderNumber: string
+): Promise<Order | null> {
+  const db = await ensureDbReady();
+  const row = await db.queryOne<DbRow>(
+    "SELECT * FROM orders WHERE order_number = ?",
+    [orderNumber]
+  );
   return row ? mapOrder(row) : null;
 }
 
-export function listOrders(filters?: {
+export async function listOrders(filters?: {
   userId?: string;
   email?: string;
-}): Order[] {
-  const db = getDbInstance();
+}): Promise<Order[]> {
+  const db = await ensureDbReady();
   const where: string[] = [];
   const params: string[] = [];
   if (filters?.userId) {
@@ -1104,74 +1133,86 @@ export function listOrders(filters?: {
     params.push(filters.email);
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-  const rows = db
-    .prepare(`SELECT * FROM orders ${whereSql} ORDER BY created_at DESC`)
-    .all(...params) as Record<string, unknown>[];
+  const rows = await db.queryAll<DbRow>(
+    `SELECT * FROM orders ${whereSql} ORDER BY created_at DESC`,
+    params
+  );
   return rows.map(mapOrder);
 }
 
-export function updateOrderStatus(
+export async function updateOrderStatus(
   id: string,
   updates: Partial<{
     fulfillmentStatus: FulfillmentStatus;
     paymentStatus: PaymentStatus;
     gatewayOrderId: string | null;
   }>
-): Order | null {
-  const db = getDbInstance();
-  const existingRow = db
-    .prepare("SELECT * FROM orders WHERE id = ?")
-    .get(id) as Record<string, unknown> | undefined;
+): Promise<Order | null> {
+  const db = await ensureDbReady();
+  const existingRow = await db.queryOne<DbRow>(
+    "SELECT * FROM orders WHERE id = ?",
+    [id]
+  );
   if (!existingRow) return null;
   const existing = mapOrder(existingRow);
   const now = new Date().toISOString();
 
-  db.prepare(
-    `UPDATE orders SET fulfillment_status = ?, payment_status = ?, gateway_order_id = ?, updated_at = ? WHERE id = ?`
-  ).run(
-    updates.fulfillmentStatus ?? existing.fulfillmentStatus,
-    updates.paymentStatus ?? existing.paymentStatus,
-    updates.gatewayOrderId !== undefined
-      ? updates.gatewayOrderId
-      : existing.gatewayOrderId,
-    now,
-    id
+  await db.execute(
+    `UPDATE orders SET fulfillment_status = ?, payment_status = ?, gateway_order_id = ?, updated_at = ? WHERE id = ?`,
+    [
+      updates.fulfillmentStatus ?? existing.fulfillmentStatus,
+      updates.paymentStatus ?? existing.paymentStatus,
+      updates.gatewayOrderId !== undefined
+        ? updates.gatewayOrderId
+        : existing.gatewayOrderId,
+      now,
+      id,
+    ]
   );
-  const updated = db
-    .prepare("SELECT * FROM orders WHERE id = ?")
-    .get(id) as Record<string, unknown>;
-  return mapOrder(updated);
+  const updated = await db.queryOne<DbRow>(
+    "SELECT * FROM orders WHERE id = ?",
+    [id]
+  );
+  return mapOrder(updated!);
 }
 
 // ---------- Newsletter ----------
 
-export function subscribeNewsletter(email: string): {
+export async function subscribeNewsletter(email: string): Promise<{
   subscribed: boolean;
   alreadyExists: boolean;
-} {
-  const db = getDbInstance();
+}> {
+  const db = await ensureDbReady();
   const normalized = email.trim().toLowerCase();
-  const existing = db
-    .prepare("SELECT id FROM newsletter_subscribers WHERE email = ?")
-    .get(normalized);
+  const existing = await db.queryOne<DbRow>(
+    "SELECT id FROM newsletter_subscribers WHERE email = ?",
+    [normalized]
+  );
   if (existing) {
     return { subscribed: true, alreadyExists: true };
   }
-  db.prepare(
-    "INSERT INTO newsletter_subscribers (id, email, created_at) VALUES (?, ?, ?)"
-  ).run(`sub-${crypto.randomUUID().slice(0, 8)}`, normalized, new Date().toISOString());
+  await db.execute(
+    "INSERT INTO newsletter_subscribers (id, email, created_at) VALUES (?, ?, ?)",
+    [
+      `sub-${crypto.randomUUID().slice(0, 8)}`,
+      normalized,
+      new Date().toISOString(),
+    ]
+  );
   return { subscribed: true, alreadyExists: false };
 }
 
-export function listNewsletterSubscribers(): {
-  id: string;
-  email: string;
-  createdAt: string;
-}[] {
-  const db = getDbInstance();
-  const rows = db
-    .prepare("SELECT * FROM newsletter_subscribers ORDER BY created_at DESC")
-    .all() as Record<string, unknown>[];
+export async function listNewsletterSubscribers(): Promise<
+  {
+    id: string;
+    email: string;
+    createdAt: string;
+  }[]
+> {
+  const db = await ensureDbReady();
+  const rows = await db.queryAll<DbRow>(
+    "SELECT * FROM newsletter_subscribers ORDER BY created_at DESC"
+  );
   return rows.map((r) => ({
     id: String(r.id),
     email: String(r.email),
@@ -1181,21 +1222,21 @@ export function listNewsletterSubscribers(): {
 
 // ---------- Site Settings ----------
 
-export function getSiteSettings(): SiteSettings {
-  const db = getDbInstance();
-  const rows = db
-    .prepare("SELECT key, value FROM site_settings")
-    .all() as { key: string; value: string }[];
+export async function getSiteSettings(): Promise<SiteSettings> {
+  const db = await ensureDbReady();
+  const rows = await db.queryAll<{ key: string; value: string }>(
+    "SELECT key, value FROM site_settings"
+  );
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     announcementText: map.announcementText || "",
     announcementEnabled: map.announcementEnabled !== "false",
-    heroHeadline: map.heroHeadline || "Comfort Looks Beautiful on You.",
+    heroHeadline: map.heroHeadline || "Comfort, Reimagined.",
     heroSubtext:
-      map.heroSubtext || "Discover everyday comfort, thoughtfully styled.",
-    heroCtaLabel: map.heroCtaLabel || "Explore Collection",
+      map.heroSubtext || "Everyday moments deserve a softer kind of style.",
+    heroCtaLabel: map.heroCtaLabel || "Discover REMY",
     brandIntroTitle:
-      map.brandIntroTitle || "Everyday Comfort, Thoughtfully Styled",
+      map.brandIntroTitle || "Not just what you wear. How you feel.",
     brandIntroBody: map.brandIntroBody || "",
     featuredTitle: map.featuredTitle || "The Kaftan & Silhouette Edit",
     featuredSubtitle: map.featuredSubtitle || "Featured Collection",
@@ -1210,19 +1251,19 @@ export function getSiteSettings(): SiteSettings {
   };
 }
 
-export function updateSiteSettings(
+export async function updateSiteSettings(
   updates: Partial<SiteSettings>
-): SiteSettings {
-  const db = getDbInstance();
+): Promise<SiteSettings> {
+  const db = await ensureDbReady();
   const now = new Date().toISOString();
-  const upsert = db.prepare(
-    `INSERT INTO site_settings (key, value, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-  );
   for (const [k, v] of Object.entries(updates)) {
     if (v === undefined) continue;
-    upsert.run(k, String(v), now);
+    await db.execute(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      [k, String(v), now]
+    );
   }
   return getSiteSettings();
 }

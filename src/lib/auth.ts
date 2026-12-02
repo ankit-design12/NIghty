@@ -4,10 +4,16 @@ import { cookies } from "next/headers";
 const SESSION_COOKIE = "remy_session";
 
 function getSecret(): string {
-  return (
-    process.env.REMY_AUTH_SECRET ||
-    "remy-phase1-local-dev-secret-change-in-production"
-  );
+  const secret = process.env.REMY_AUTH_SECRET;
+  if (secret && secret.length >= 16) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "REMY_AUTH_SECRET environment variable (min 16 characters) must be configured in production."
+    );
+  }
+  return "remy-local-dev-secret-configure-env-local";
 }
 
 export function hashPassword(password: string): string {

@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const existing = getUserByEmail(parsed.data.email);
+    const existing = await getUserByEmail(parsed.data.email);
     if (existing) {
       return NextResponse.json(
         { error: "An account with this email already exists." },
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = createUser({
+    const user = await createUser({
       name: parsed.data.name,
       email: parsed.data.email,
       phone: parsed.data.phone,

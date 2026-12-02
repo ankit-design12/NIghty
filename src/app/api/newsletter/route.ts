@@ -16,7 +16,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const result = subscribeNewsletter(parsed.data.email);
+    const result = await subscribeNewsletter(parsed.data.email);
     return NextResponse.json({
       ok: true,
       alreadyExists: result.alreadyExists,

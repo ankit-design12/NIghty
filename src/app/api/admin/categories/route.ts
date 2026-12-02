@@ -18,7 +18,7 @@ export async function GET() {
   if (!session || session.role !== "ADMIN") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json({ categories: listCategories() });
+  return NextResponse.json({ categories: await listCategories() });
 }
 
 export async function POST(request: Request) {
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const category = createCategory({
+    const category = await createCategory({
       name: parsed.data.name.trim(),
       shortLabel: parsed.data.shortLabel.trim(),
       slug: slugify(parsed.data.slug || parsed.data.name),

@@ -20,12 +20,12 @@ export default async function AdminPage() {
     redirect("/admin/login");
   }
 
-  const { products } = listProducts({ status: "ALL", limit: 500 });
-  const categories = listCategories();
-  const orders = listOrders();
-  const customers = listCustomers().filter((u) => u.role === "CUSTOMER");
-  const subscribers = listNewsletterSubscribers();
-  const settings = getSiteSettings();
+  const { products } = await listProducts({ status: "ALL", limit: 500 });
+  const categories = await listCategories();
+  const orders = await listOrders();
+  const customers = (await listCustomers()).filter((u) => u.role === "CUSTOMER");
+  const subscribers = await listNewsletterSubscribers();
+  const settings = await getSiteSettings();
   const razorpay = getRazorpayConfigStatus();
 
   return (

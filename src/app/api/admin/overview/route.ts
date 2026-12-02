@@ -15,11 +15,14 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { products, total: totalProducts } = listProducts({ status: "ALL", limit: 500 });
-  const categories = listCategories();
-  const orders = listOrders();
-  const users = listCustomers();
-  const subscribers = listNewsletterSubscribers();
+  const { products, total: totalProducts } = await listProducts({
+    status: "ALL",
+    limit: 500,
+  });
+  const categories = await listCategories();
+  const orders = await listOrders();
+  const users = await listCustomers();
+  const subscribers = await listNewsletterSubscribers();
 
   return NextResponse.json({
     stats: {

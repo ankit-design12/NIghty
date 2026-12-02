@@ -27,7 +27,7 @@ export async function PATCH(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid data." }, { status: 400 });
   }
-  const category = updateCategory(id, parsed.data);
+  const category = await updateCategory(id, parsed.data);
   if (!category) {
     return NextResponse.json({ error: "Category not found." }, { status: 404 });
   }
@@ -43,7 +43,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await context.params;
-  const result = deleteCategory(id);
+  const result = await deleteCategory(id);
   if (!result.ok) {
     return NextResponse.json(
       { error: result.error || "Cannot delete category." },

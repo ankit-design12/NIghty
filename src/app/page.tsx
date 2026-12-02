@@ -21,9 +21,9 @@ function getCollectionRouteSlug(categorySlug: string): string {
   return categorySlug;
 }
 
-export default function HomePage() {
-  const settings = getSiteSettings();
-  const categories = listCategories().slice(0, 4);
+export default async function HomePage() {
+  const settings = await getSiteSettings();
+  const categories = (await listCategories()).slice(0, 4);
 
   const cottonCat =
     categories.find((c) => c.slug.includes("cotton")) || categories[0];
@@ -34,7 +34,7 @@ export default function HomePage() {
   const kaftanCat =
     categories.find((c) => c.slug.includes("kaftan")) || categories[3];
 
-  const { products: featuredProducts } = listProducts({
+  const { products: featuredProducts } = await listProducts({
     featuredOnly: true,
     status: "ACTIVE",
     limit: 4,
@@ -42,7 +42,7 @@ export default function HomePage() {
   const displayFeatured =
     featuredProducts.length > 0
       ? featuredProducts
-      : listProducts({ status: "ACTIVE", limit: 4 }).products;
+      : (await listProducts({ status: "ACTIVE", limit: 4 })).products;
 
   const isDefaultHeadline = settings.heroHeadline === "Comfort, Reimagined.";
 

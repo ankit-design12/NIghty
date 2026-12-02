@@ -14,7 +14,7 @@ export default async function OrderConfirmationPage({
   params: Promise<{ orderNumber: string }>;
 }) {
   const { orderNumber } = await params;
-  const order = getOrderByNumber(orderNumber);
+  const order = await getOrderByNumber(orderNumber);
   if (!order) {
     notFound();
   }
@@ -50,8 +50,10 @@ export default async function OrderConfirmationPage({
               </p>
               <p className="mt-1 font-medium text-[#252421]">
                 {order.paymentStatus === "PENDING_GATEWAY"
-                  ? "Pending Razorpay Gateway Configuration"
-                  : order.paymentStatus}
+                  ? "Pending Razorpay Gateway Setup"
+                  : order.paymentStatus === "COD_PENDING"
+                    ? "Cash on Delivery (Pay on Delivery)"
+                    : order.paymentStatus}
               </p>
             </div>
             <div>

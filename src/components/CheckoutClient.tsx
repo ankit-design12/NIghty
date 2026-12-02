@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { Banknote, CreditCard, ShieldCheck } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatPrice } from "@/lib/format";
 
@@ -34,10 +34,65 @@ const INDIAN_STATES = [
   "West Bengal",
 ];
 
-export function CheckoutClient() {
-  const router = useRouter();
-  const { items, subtotal, hasUnpricedItems, clearCart } = useCart();
+interface RazorpayHandlerResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
 
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, cb: () => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined" && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.getElementById("razorpay-checkout-js");
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = "razorpay-checkout-js";
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+export function CheckoutClient({
+  razorpayConfigured = false,
+}: {
+  razorpayConfigured?: boolean;
+}) {
+  const router = useRouter();
+  const { items, subtotal, hasUnpricedItems, clearCart, closeCart } = useCart();
+
+  useEffect(() => {
+    closeCart();
+    // Close slide-over drawer if user arrived directly via Buy Now
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const canPayOnline =
+    razorpayConfigured && !hasUnpricedItems && subtotal !== null && subtotal > 0;
+
+  const [paymentMethod, setPaymentMethod] = useState<"COD" | "RAZORPAY">(
+    canPayOnline ? "RAZORPAY" : "COD"
+  );
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -55,6 +110,9 @@ export function CheckoutClient() {
     if (items.length === 0) return;
     setSubmitting(true);
     setError("");
+
+    const chosenMethod: "COD" | "RAZORPAY" =
+      paymentMethod === "RAZORPAY" && canPayOnline ? "RAZORPAY" : "COD";
 
     try {
       const res = await fetch("/api/orders", {
@@ -78,12 +136,20 @@ export function CheckoutClient() {
             colour: i.colour,
             quantity: i.quantity,
           })),
+          paymentMethod: chosenMethod,
           notes,
         }),
       });
 
       const data = (await res.json()) as {
         order?: { orderNumber: string };
+        gateway?: {
+          ready: boolean;
+          gatewayOrderId: string | null;
+          amountPaise: number | null;
+          keyId: string | null;
+          currency: string;
+        } | null;
         error?: string;
       };
 
@@ -93,8 +159,79 @@ export function CheckoutClient() {
         return;
       }
 
-      clearCart();
-      router.push(`/orders/${data.order.orderNumber}`);
+      if (chosenMethod === "COD") {
+        clearCart();
+        router.push(`/orders/${data.order.orderNumber}`);
+        return;
+      }
+
+      if (!data.gateway?.ready || !data.gateway.gatewayOrderId || !data.gateway.keyId) {
+        setError(
+          "Online payment gateway is not active yet. Please choose Cash on Delivery."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setError(
+          "Unable to load Razorpay payment window. Please check your connection or use Cash on Delivery."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      const orderNumber = data.order.orderNumber;
+      const rzp = new window.Razorpay({
+        key: data.gateway.keyId,
+        amount: data.gateway.amountPaise,
+        currency: data.gateway.currency || "INR",
+        name: "REMY Nightwear",
+        description: `Order ${orderNumber}`,
+        order_id: data.gateway.gatewayOrderId,
+        prefill: {
+          name: customerName,
+          email: customerEmail,
+          contact: customerPhone,
+        },
+        theme: { color: "#252421" },
+        handler: async (response: RazorpayHandlerResponse) => {
+          const verifyRes = await fetch("/api/orders/verify-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderNumber,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            }),
+          });
+          if (!verifyRes.ok) {
+            setError(
+              `Payment verification failed for order ${orderNumber}. Contact support if debited.`
+            );
+            setSubmitting(false);
+            return;
+          }
+          clearCart();
+          router.push(`/orders/${orderNumber}`);
+        },
+        modal: {
+          ondismiss: () => {
+            setError(
+              `Payment cancelled. Your order (${orderNumber}) was saved — retry or place a Cash on Delivery order.`
+            );
+            setSubmitting(false);
+          },
+        },
+      });
+
+      rzp.on("payment.failed", () => {
+        setError("Payment did not complete. Please retry or use Cash on Delivery.");
+        setSubmitting(false);
+      });
+      rzp.open();
     } catch {
       setError("Network error while submitting order.");
       setSubmitting(false);
@@ -123,11 +260,11 @@ export function CheckoutClient() {
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
       <div className="border-b border-[#252421]/12 pb-6 mb-8">
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[#252421]/60">
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[#B66D59] font-medium">
           REMY Checkout
         </p>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-light text-[#252421]">
-          Shipping &amp; Order Details
+          Shipping &amp; Payment Details
         </h1>
       </div>
 
@@ -268,9 +405,9 @@ export function CheckoutClient() {
           </div>
         </div>
 
-        {/* Right: Order Summary & Razorpay Gateway Notice */}
+        {/* Right: Order Summary & Payment Choice */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-[#FFFFFF] border border-[#252421]/12 p-6 space-y-4">
+          <div className="bg-[#FFFFFF] border border-[#252421]/12 p-6 space-y-5">
             <h2 className="font-serif text-2xl text-[#252421]">
               Order Summary
             </h2>
@@ -285,8 +422,9 @@ export function CheckoutClient() {
                   >
                     <div>
                       <p className="font-medium text-[#252421]">{item.name}</p>
-                      <p className="text-xs text-[#252421]/65">
-                        Size: {item.size} &middot; Qty: {item.quantity}
+                      <p className="text-xs text-[#57534E]">
+                        Size: {item.size} &middot; Colour: {item.colour} &middot;
+                        Qty: {item.quantity}
                       </p>
                     </div>
                     <span className="text-[#252421] shrink-0">
@@ -301,35 +439,93 @@ export function CheckoutClient() {
 
             <div className="border-t border-[#252421]/12 pt-4 space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-[#252421]/70">Subtotal</span>
-                <span className="font-medium">
+                <span className="text-[#57534E]">Subtotal</span>
+                <span className="font-medium text-[#252421]">
                   {hasUnpricedItems || subtotal === null
                     ? "Price TBD"
                     : formatPrice(subtotal)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#252421]/70">Payment Gateway</span>
-                <span>Razorpay (INR)</span>
+                <span className="text-[#57534E]">Shipping (India)</span>
+                <span className="text-[#747C61] font-medium">Free</span>
               </div>
             </div>
 
-            {/* Honest Payment Gateway Architecture Disclosure */}
-            <div className="bg-[#F4EFE8] border border-[#252421]/12 p-4 text-xs text-[#252421]/80 space-y-1.5 leading-relaxed">
-              <div className="flex items-center gap-2 font-medium text-[#252421]">
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                <span>Razorpay Integration Ready</span>
-              </div>
-              <p>
-                Submitting this checkout creates a real order record in REMY&apos;s
-                order management system. Unless live Razorpay keys are
-                configured, payment is recorded honestly as{" "}
-                <strong>Pending Gateway Setup</strong> and is never simulated.
+            {/* Payment Method Selector */}
+            <div className="border-t border-[#252421]/12 pt-4 space-y-2.5">
+              <p className="text-xs uppercase tracking-[0.14em] text-[#57534E]">
+                Payment Method
               </p>
+
+              <label
+                className={`flex items-start gap-3 p-3.5 border cursor-pointer transition-colors ${
+                  paymentMethod === "COD"
+                    ? "border-[#252421] bg-[#F9F7F3]"
+                    : "border-[#252421]/15 hover:border-[#252421]/40"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "COD"}
+                  onChange={() => setPaymentMethod("COD")}
+                  className="mt-1 accent-[#252421]"
+                />
+                <div className="text-xs space-y-0.5">
+                  <span className="font-medium text-sm text-[#252421] inline-flex items-center gap-1.5">
+                    <Banknote className="h-4 w-4 text-[#747C61]" />
+                    Cash on Delivery (COD)
+                  </span>
+                  <p className="text-[#57534E]">
+                    Pay by cash or UPI when your order is delivered.
+                  </p>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 p-3.5 border transition-colors ${
+                  !canPayOnline
+                    ? "border-[#252421]/10 bg-[#F4EFE8]/60 opacity-70 cursor-not-allowed"
+                    : paymentMethod === "RAZORPAY"
+                      ? "border-[#252421] bg-[#F9F7F3] cursor-pointer"
+                      : "border-[#252421]/15 hover:border-[#252421]/40 cursor-pointer"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  disabled={!canPayOnline}
+                  checked={paymentMethod === "RAZORPAY" && canPayOnline}
+                  onChange={() => setPaymentMethod("RAZORPAY")}
+                  className="mt-1 accent-[#252421]"
+                />
+                <div className="text-xs space-y-0.5">
+                  <span className="font-medium text-sm text-[#252421] inline-flex items-center gap-1.5">
+                    <CreditCard className="h-4 w-4 text-[#B66D59]" />
+                    Pay Online (UPI / Cards / Netbanking)
+                  </span>
+                  <p className="text-[#57534E]">
+                    {razorpayConfigured
+                      ? hasUnpricedItems
+                        ? "Available once product prices are finalized."
+                        : "Secured by Razorpay Checkout."
+                      : "Activates automatically once Razorpay keys are added in Vercel."}
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div className="bg-[#F4EFE8] border border-[#252421]/12 p-3.5 text-xs text-[#252421]/80 flex items-start gap-2 leading-relaxed">
+              <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[#747C61]" />
+              <span>
+                Your order is validated against live inventory and saved
+                directly in REMY&apos;s order system.
+              </span>
             </div>
 
             {error && (
-              <p className="text-xs text-[#252421] bg-[#E7D0CA]/35 border border-[#57534E]/45 px-3 py-2">
+              <p className="text-xs text-[#252421] bg-[#E7D0CA]/45 border border-[#B66D59]/45 px-3 py-2">
                 {error}
               </p>
             )}
@@ -337,9 +533,13 @@ export function CheckoutClient() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full bg-[#252421] text-[#F9F7F3] py-3.5 text-xs uppercase tracking-[0.18em] hover:bg-[#252421]/90 disabled:opacity-50 transition-colors"
+              className="w-full bg-[#252421] text-[#F9F7F3] py-3.5 text-xs uppercase tracking-[0.18em] font-medium hover:bg-[#B66D59] disabled:opacity-50 transition-colors"
             >
-              {submitting ? "Creating Order..." : "Confirm Order"}
+              {submitting
+                ? "Processing Order..."
+                : paymentMethod === "RAZORPAY" && canPayOnline
+                  ? "Proceed to Razorpay Payment"
+                  : "Place Order (Cash on Delivery)"}
             </button>
           </div>
         </div>

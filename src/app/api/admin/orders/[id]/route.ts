@@ -8,7 +8,7 @@ const schema = z.object({
     .enum(["NEW", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"])
     .optional(),
   paymentStatus: z
-    .enum(["PENDING_GATEWAY", "AWAITING_PAYMENT", "PAID", "FAILED"])
+    .enum(["PENDING_GATEWAY", "AWAITING_PAYMENT", "COD_PENDING", "PAID", "FAILED"])
     .optional(),
 });
 
@@ -26,7 +26,7 @@ export async function PATCH(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid status." }, { status: 400 });
   }
-  const order = updateOrderStatus(id, parsed.data);
+  const order = await updateOrderStatus(id, parsed.data);
   if (!order) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }

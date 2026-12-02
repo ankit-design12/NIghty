@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("q") || undefined;
   const categorySlug = searchParams.get("category") || undefined;
-  const result = listProducts({
+  const result = await listProducts({
     status: "ALL",
     search,
     categorySlug,
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
 
     const data = parsed.data;
     const baseSlug = slugify(data.slug || data.name);
-    const product = createProduct({
+    const product = await createProduct({
       sku: data.sku.trim().toUpperCase(),
       slug: `${baseSlug}-${Date.now().toString(36).slice(-4)}`,
       name: data.name.trim(),

@@ -43,7 +43,7 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await context.params;
-  const product = getProductById(id);
+  const product = await getProductById(id);
   if (!product) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -68,7 +68,7 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const updated = updateProduct(id, parsed.data);
+    const updated = await updateProduct(id, parsed.data);
     if (!updated) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
@@ -88,7 +88,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await context.params;
-  const ok = deleteProduct(id);
+  const ok = await deleteProduct(id);
   if (!ok) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }

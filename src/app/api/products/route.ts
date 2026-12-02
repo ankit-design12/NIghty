@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const minPrice = minPriceRaw ? Number(minPriceRaw) : undefined;
   const maxPrice = maxPriceRaw ? Number(maxPriceRaw) : undefined;
 
-  const result = listProducts({
+  const result = await listProducts({
     categorySlug,
     search,
     minPrice,

@@ -3,6 +3,7 @@ export type ProductStatus = "ACTIVE" | "DRAFT" | "ARCHIVED";
 export type PaymentStatus =
   | "PENDING_GATEWAY"
   | "AWAITING_PAYMENT"
+  | "COD_PENDING"
   | "PAID"
   | "FAILED";
 

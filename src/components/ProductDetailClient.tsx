@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Ruler,
   ShoppingBag,
   Truck,
   X,
@@ -21,6 +22,7 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { MediaPlaceholder } from "@/components/MediaPlaceholder";
 import { ProductCard } from "@/components/ProductCard";
+import { SizeGuideModal } from "@/components/SizeGuideModal";
 
 interface ProductDetailClientProps {
   product: Product;
@@ -34,7 +36,7 @@ export function ProductDetailClient({
   whatsappNumber,
 }: ProductDetailClientProps) {
   const router = useRouter();
-  const { addItem } = useCart();
+  const { addItem, closeCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const savedInWishlist = isWishlisted(product.id);
 
@@ -71,6 +73,7 @@ export function ProductDetailClient({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [selectedSize, setSelectedSize] = useState<string>(
     product.sizes[0] || "M"
   );
@@ -117,6 +120,7 @@ export function ProductDetailClient({
       stock: product.stock,
     });
     if (redirectToCheckout) {
+      closeCart();
       router.push("/checkout");
     } else {
       setAddedFeedback(true);
@@ -298,6 +302,14 @@ export function ProductDetailClient({
                 Size:{" "}
                 <strong className="text-[#252421]">{selectedSize}</strong>
               </span>
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.12em] text-[#252421] underline underline-offset-4 hover:text-[#B66D59] transition-colors"
+              >
+                <Ruler className="h-3.5 w-3.5" />
+                Size Guide
+              </button>
             </div>
             <div className="flex flex-wrap gap-2.5">
               {(product.sizes.length > 0 ? product.sizes : ["M"]).map(
@@ -590,6 +602,12 @@ export function ProductDetailClient({
           </div>
         </div>
       )}
+
+      <SizeGuideModal
+        open={sizeGuideOpen}
+        onClose={() => setSizeGuideOpen(false)}
+        categoryName={product.categoryName}
+      />
     </div>
   );
 }

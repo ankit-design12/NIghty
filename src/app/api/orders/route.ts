@@ -33,6 +33,7 @@ const createOrderSchema = z.object({
       })
     )
     .min(1, "Your shopping bag is empty."),
+  paymentMethod: z.enum(["COD", "RAZORPAY"]).default("RAZORPAY"),
   notes: z.string().optional(),
 });
 
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
   const email = searchParams.get("email");
 
   if (orderNumber && email) {
-    const order = getOrderByNumber(orderNumber.trim());
+    const order = await getOrderByNumber(orderNumber.trim());
     if (!order || order.customerEmail.toLowerCase() !== email.trim().toLowerCase()) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const orders = listOrders({
+  const orders = await listOrders({
     userId: session.userId,
     email: session.email,
   });
@@ -76,16 +77,21 @@ export async function POST(request: Request) {
     const validatedItems: OrderItem[] = [];
 
     for (const reqItem of parsed.data.items) {
-      const product = getProductById(reqItem.productId);
+      const product = await getProductById(reqItem.productId);
       if (!product || product.status !== "ACTIVE") {
         return NextResponse.json(
           { error: `Selected item is unavailable (${reqItem.productId}).` },
           { status: 400 }
         );
       }
-      if (product.stock > 0 && reqItem.quantity > product.stock) {
+      if (product.stock <= 0 || reqItem.quantity > product.stock) {
         return NextResponse.json(
-          { error: `Only ${product.stock} available for ${product.name}.` },
+          {
+            error:
+              product.stock <= 0
+                ? `${product.name} is currently out of stock.`
+                : `Only ${product.stock} available for ${product.name}.`,
+          },
           { status: 400 }
         );
       }
@@ -107,7 +113,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const order = createOrder({
+    const isCod = parsed.data.paymentMethod === "COD";
+
+    const order = await createOrder({
       userId: session?.userId ?? null,
       customerName: parsed.data.customerName,
       customerEmail: parsed.data.customerEmail,
@@ -115,26 +123,27 @@ export async function POST(request: Request) {
       shippingAddress: parsed.data.shippingAddress,
       items: validatedItems,
       shippingFee: 0,
-      paymentGateway: "RAZORPAY",
-      paymentStatus: "PENDING_GATEWAY",
+      paymentGateway: isCod ? "COD" : "RAZORPAY",
+      paymentStatus: isCod ? "COD_PENDING" : "PENDING_GATEWAY",
+      fulfillmentStatus: isCod ? "CONFIRMED" : "NEW",
       notes: parsed.data.notes,
     });
 
     let gatewayResult = null;
-    if (order.totalAmount !== null && order.totalAmount > 0) {
+    if (!isCod && order.totalAmount !== null && order.totalAmount > 0) {
       gatewayResult = await createRazorpayOrder({
         orderNumber: order.orderNumber,
         amountInr: order.totalAmount,
       });
       if (gatewayResult.ready && gatewayResult.gatewayOrderId) {
-        updateOrderStatus(order.id, {
+        await updateOrderStatus(order.id, {
           paymentStatus: "AWAITING_PAYMENT",
           gatewayOrderId: gatewayResult.gatewayOrderId,
         });
       }
     }
 
-    const freshOrder = getOrderByNumber(order.orderNumber)!;
+    const freshOrder = (await getOrderByNumber(order.orderNumber))!;
     return NextResponse.json(
       {
         order: freshOrder,

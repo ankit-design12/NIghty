@@ -23,8 +23,8 @@ function toShortRoute(slug: string): string {
   return slug;
 }
 
-export default function CollectionsIndexPage() {
-  const categories = listCategories();
+export default async function CollectionsIndexPage() {
+  const categories = await listCategories();
 
   return (
     <StorefrontShell>
