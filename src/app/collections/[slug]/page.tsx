@@ -122,7 +122,7 @@ export default async function CollectionDetailPage({
                   placeholderNote="Collection Slot"
                   theme={category.placeholderTheme}
                   aspectClass="aspect-[4/3]"
-                  fit="cover"
+                  fit="contain"
                 />
               </div>
             </div>

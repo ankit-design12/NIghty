@@ -60,7 +60,8 @@ export function MediaPlaceholder({
         <img
           src={imageUrl}
           alt={alt}
-          loading="lazy"
+          loading="eager"
+          decoding="async"
           className={`h-full w-full transition-transform duration-700 ease-out ${hoverZoom ? "group-hover:scale-[1.03]" : ""
             } ${fit === "cover" ? "object-cover object-top" : "object-contain p-1"}`}
         />

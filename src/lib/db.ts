@@ -179,21 +179,27 @@ async function initSchemaAndSeed(): Promise<void> {
     }
   }
 
-  // Sync real Rayon & Jacquard Cotton launch catalogue once (preserves later Admin deletions/edits)
-  const v3Seeded = await driver.queryOne<{ value: string }>(
-    "SELECT value FROM site_settings WHERE key = 'catalog_v3_seeded'"
+  // Sync complete 17-product real catalogue once (removes empty Phase 1 placeholders safely)
+  const v4Seeded = await driver.queryOne<{ value: string }>(
+    "SELECT value FROM site_settings WHERE key = 'catalog_v4_seeded'"
   );
-  if (!v3Seeded) {
+  if (!v4Seeded) {
     const untouchedPlaceholderIds = [
       "prod-ctn-01",
       "prod-ctn-02",
       "prod-ctn-03",
+      "prod-lin-01",
+      "prod-lin-02",
+      "prod-lin-03",
       "prod-ray-01",
       "prod-ray-02",
       "prod-ray-03",
       "prod-ryn-01",
       "prod-ryn-02",
       "prod-ryn-03",
+      "prod-kft-01",
+      "prod-kft-02",
+      "prod-kft-03",
     ];
     for (const phId of untouchedPlaceholderIds) {
       await driver.execute(
@@ -201,6 +207,11 @@ async function initSchemaAndSeed(): Promise<void> {
         [phId]
       );
     }
+
+    // Balance Homepage 4 Featured items across Cotton, Linen, Rayon, and Kaftans
+    await driver.execute(
+      "UPDATE products SET is_featured = 0 WHERE id IN ('prod-ray-r3066', 'prod-ctn-r3073')"
+    );
 
     for (const p of LAUNCH_CATALOGUE_PRODUCTS) {
       await driver.execute(
@@ -236,7 +247,32 @@ async function initSchemaAndSeed(): Promise<void> {
 
     await driver.execute(
       `INSERT INTO site_settings (key, value, updated_at)
-       VALUES ('catalog_v3_seeded', '1', ?)
+       VALUES ('catalog_v4_seeded', '1', ?)
+       ON CONFLICT (key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+      [now]
+    );
+  }
+
+  // Assign real launch cover photos to the 4 categories if still empty
+  const v5CoversSeeded = await driver.queryOne<{ value: string }>(
+    "SELECT value FROM site_settings WHERE key = 'catalog_v5_covers'"
+  );
+  if (!v5CoversSeeded) {
+    const categoryCovers: Array<[string, string]> = [
+      ["cat-cotton", "/images/catalog/cotton/R3072A-cream.jpeg"],
+      ["cat-linen", "/images/catalog/linen/R3015A-olive-motif.jpeg"],
+      ["cat-rayon", "/images/catalog/rayon/R3067A-navy.jpeg"],
+      ["cat-kaftans", "/images/catalog/kaftans/R2915A-aqua-terracotta.jpeg"],
+    ];
+    for (const [catId, imgUrl] of categoryCovers) {
+      await driver.execute(
+        "UPDATE categories SET image_url = ? WHERE id = ? AND image_url IS NULL",
+        [imgUrl, catId]
+      );
+    }
+    await driver.execute(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES ('catalog_v5_covers', '1', ?)
        ON CONFLICT (key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
       [now]
     );

@@ -141,7 +141,7 @@ export default async function HomePage() {
                       placeholderNote="Breathable"
                       theme="cotton"
                       aspectClass="aspect-[16/11]"
-                      fit="cover"
+                      fit="contain"
                     />
                     <div className="pt-5 flex items-baseline justify-between gap-4">
                       <div>
@@ -175,7 +175,7 @@ export default async function HomePage() {
                       placeholderNote="Relaxed"
                       theme="linen"
                       aspectClass="aspect-[4/5]"
-                      fit="cover"
+                      fit="contain"
                     />
                     <div className="pt-5 flex items-baseline justify-between gap-4">
                       <div>
@@ -209,7 +209,7 @@ export default async function HomePage() {
                       placeholderNote="Fluid Drape"
                       theme="rayon"
                       aspectClass="aspect-[4/3.6]"
-                      fit="cover"
+                      fit="contain"
                     />
                     <div className="pt-5 flex items-baseline justify-between gap-4">
                       <div>
@@ -258,7 +258,7 @@ export default async function HomePage() {
                         placeholderTitle="Kaftans"
                         theme="kaftan"
                         aspectClass="aspect-[4/4.2]"
-                        fit="cover"
+                        fit="contain"
                       />
                     </div>
                   </Link>
